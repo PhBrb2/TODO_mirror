@@ -1,4 +1,5 @@
 import { chainHead } from "./game-tasks.js";
+import { isIgnored } from "./game-schedule.js";
 import { ICONS } from "./game-icons.js";
 
 const DIFFICULTY_OPTIONS = [
@@ -166,7 +167,7 @@ function formatDeadline(ts) {
   return `${ICONS.alarm} ${tstr} left`;
 }
 
-function sortTasks(tasks) {
+function sortHighlightTasks(tasks) {
   const rank = { too_easy: 0, easy: 1, medium: 2, hard: 3 };
   return [...tasks].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -178,6 +179,25 @@ function sortTasks(tasks) {
       return rank[a.difficulty] - rank[b.difficulty];
     }
     return a.createdAt - b.createdAt;
+  });
+}
+
+// Lists outside the Highlight tab: pinned first, then A-Z within each group -
+// open, open but ignored, done repeating, done one-off.
+function sortTasks(tasks) {
+  const now = Date.now();
+  const bucket = (t) => {
+    if (!t.done) return isIgnored(t, now) ? 1 : 0;
+    return isRepeatingRepeat(t.repeat) ? 2 : 3;
+  };
+  return [...tasks].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const byBucket = bucket(a) - bucket(b);
+    if (byBucket !== 0) return byBucket;
+    const byTitle = a.title.localeCompare(b.title);
+    if (byTitle !== 0) return byTitle;
+    if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+    return a.id - b.id;
   });
 }
 
@@ -447,4 +467,4 @@ function labeledField(labelText, els, hidden = false, labelExtra = null) {
   return field;
 }
 
-export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_LIMIT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, formatDeadline, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, readScheduleValues, scheduleValuesFromTask, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };
+export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_LIMIT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, formatDeadline, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, readScheduleValues, scheduleValuesFromTask, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };

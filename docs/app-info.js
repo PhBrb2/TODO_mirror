@@ -9,7 +9,7 @@ const INFO_SECTIONS = [
       "Tap the " + ICONS.pencil + " button at the top of the panel to show edit/delete buttons on every task; tap " + ICONS.pencil + " on a task to change its title, list, difficulty, repeat, deadline or time limit.",
       "Hold a task for about a second and drag it onto another task to chain them " + ICONS.brick + ". A chained task only unlocks after the one before it is done; tap the " + ICONS.link + " symbol to remove a link.",
       "Add subtasks below a task to break big tasks into small steps " + ICONS.emDash + " the task completes automatically when all subtasks are done.",
-      "Tabs: Highlight shows the most relevant open tasks; Todo and Backlog separate priorities (backlog stays out of the way); Fun tasks give a small fixed reward.",
+      "Tabs: Highlight shows the most relevant open tasks; Todo and Backlog separate priorities (backlog stays out of the way); Fun tasks give a small fixed reward. Outside Highlight, pinned tasks come first, then lists sort A-Z: open tasks, then ignored open tasks, then completed repeating, then completed one-off tasks.",
       "Drag the handle at the top of the panel to resize it. Top-right buttons: info (this page), shop, achievements, settings.",
     ],
   },
