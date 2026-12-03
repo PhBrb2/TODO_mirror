@@ -1433,10 +1433,16 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
   margin-bottom: 6px;
 }
 
-.deadline-offset-wheels {
+.deadline-offset-wheels,
+.time-limit-wheels {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.time-limit-wheels .wheel-select {
+  flex: 1;
+  min-width: 0;
 }
 
 .rule-section {

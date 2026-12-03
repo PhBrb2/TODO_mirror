@@ -33,14 +33,6 @@ const TIME_OF_DAY_HOURS_OPTIONS = Array.from({ length: 24 }, (_, i) => [i, Strin
 
 const TIME_OF_DAY_MINUTES_OPTIONS = Array.from({ length: 60 }, (_, i) => [i, String(i).padStart(2, "0")]);
 
-const TIME_LIMIT_OPTIONS = [
-  [0, "No time limit"],
-  [5, "5 min"],
-  [15, "15 min"],
-  [30, "30 min"],
-  [60, "60 min"],
-];
-
 const LIST_OPTIONS = [
   ["todo", "Todo"],
   ["backlog", "Backlog"],
@@ -142,6 +134,65 @@ function formatMinutesSeconds(remaining) {
   const m = Math.floor(remaining / 60000);
   const s = Math.floor((remaining % 60000) / 1000);
   return `${m}m ${s}s`;
+}
+
+function formatDurationMinutes(total) {
+  const m = Math.floor(Number(total) || 0);
+  if (m < 60) return `${m}m`;
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const mm = m % 60;
+  if (d > 0) return h > 0 ? `${d}d ${h}h` : `${d}d`;
+  return mm > 0 ? `${h}h ${mm}m` : `${h}h`;
+}
+
+// Time limit as days/hours/minutes wheels (stored as minutes; all zero = no limit).
+function createTimeLimitWheels(minutes, compact = false) {
+  const total = Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
+  const days = createWheel(CUSTOM_DAYS_OPTIONS, Math.floor(total / 1440), "Days", null, compact);
+  const hours = createWheel(CUSTOM_HOURS_OPTIONS, Math.floor((total % 1440) / 60), "Hours", null, compact);
+  const mins = createWheel(CUSTOM_MINUTES_OPTIONS, total % 60, "Minutes", null, compact);
+  const wheels = [days, hours, mins];
+  const wrap = document.createElement("div");
+  wrap.className = "time-limit-wheels";
+  wrap.title = "All zero = no time limit";
+  for (const w of wheels) wrap.appendChild(w.el);
+  return {
+    el: wrap,
+    els: wheels.map((w) => w.el),
+    read: () => Number(days.value) * 1440 + Number(hours.value) * 60 + Number(mins.value),
+    set disabled(d) { for (const w of wheels) w.disabled = d; },
+  };
+}
+
+// Time limit field: like the deadline/reset/ignore rules, the label is a
+// toggle button - off collapses the wheels and reads as no limit (0).
+function createTimeLimitField(minutes, { enabled = true, compact = false } = {}) {
+  const ctl = createTimeLimitWheels(minutes, compact);
+  let isEnabled = enabled !== false;
+  const toggle = createFieldToggle(isEnabled, (on) => setEnabled(on), ICONS.timeLimit + " Time limit", "Show/hide the time limit wheels");
+  const labelRow = document.createElement("div");
+  labelRow.className = "field-label-row";
+  labelRow.appendChild(toggle);
+  const field = document.createElement("div");
+  field.className = "labeled-field";
+  field.appendChild(labelRow);
+  field.appendChild(ctl.el);
+  function setEnabled(on) {
+    isEnabled = on;
+    toggle.classList.toggle("on", on);
+    toggle.setAttribute("aria-pressed", String(on));
+    ctl.el.classList.toggle("hidden", !on);
+  }
+  setEnabled(isEnabled);
+  return {
+    el: field,
+    ctl,
+    isEnabled: () => isEnabled,
+    setEnabled,
+    read: () => (isEnabled ? ctl.read() : 0),
+    set disabled(d) { toggle.disabled = d; ctl.disabled = d; },
+  };
 }
 
 function timeLimitRemaining(task, now) {
@@ -467,4 +518,4 @@ function labeledField(labelText, els, hidden = false, labelExtra = null) {
   return field;
 }
 
-export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_LIMIT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, formatDeadline, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, readScheduleValues, scheduleValuesFromTask, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };
+export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createTimeLimitField, createTimeLimitWheels, createWheel, deadlineInputValue, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, readScheduleValues, scheduleValuesFromTask, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };

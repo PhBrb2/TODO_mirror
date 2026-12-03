@@ -6,7 +6,7 @@ import { initOverlays, openWeekReview } from "./app-overlays.js";
 import { initInfoOverlay } from "./app-info.js";
 import { initActionsToggle, initUiSheet, setGlobalEditMode } from "./app-sheet.js";
 import { AppUI } from "./app-state.js";
-import { DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_LIMIT_OPTIONS, mountWheel } from "./app-util.js";
+import { DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, createTimeLimitField, mountWheel } from "./app-util.js";
 import { DAILY_GOALS, VERSION } from "./game-constants.js";
 import { rolloverCheckpoints } from "./game-progression.js";
 import { reachedGoalCount } from "./game-rewards.js";
@@ -57,7 +57,8 @@ AppUI.els.tabsEl.addEventListener("click", (e) => {
 AppUI.wheels.list = mountWheel("list-wheel", LIST_OPTIONS, "todo", "List", updateCreateFormMode);
 AppUI.wheels.diff = mountWheel("difficulty-wheel", DIFFICULTY_OPTIONS, "easy", "Difficulty");
 AppUI.wheels.repeat = mountWheel("repeat-wheel", REPEAT_OPTIONS, "none", "Repeat", updateCreateFormMode);
-AppUI.wheels.timeLimit = mountWheel("time-limit-wheel", TIME_LIMIT_OPTIONS, 0, "Time limit");
+AppUI.wheels.timeLimit = createTimeLimitField(0, { enabled: false, compact: false });
+document.getElementById("time-limit-row").appendChild(AppUI.wheels.timeLimit.el);
 
 hydrateIcons();
 initForm();

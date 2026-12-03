@@ -10,6 +10,8 @@ The app is a static site in `docs/`, deployed to GitHub Pages by `.github/workfl
 
 The same `docs/` directory is wrapped as an Android app with [Capacitor](https://capacitorjs.com/). The web app stays the single source of truth; the Android project in `android/` is generated, not committed.
 
+At app start, a service worker registered on the fixed `https://localhost` origin compares the bundled `VERSION` with the one deployed on GitHub Pages (`PAGES_ORIGIN` in `docs/game-constants.js`) and, when the Pages build is newer, serves the app shell from Pages through that same origin — so web changes go live without an APK release while `localStorage` stays in one origin bucket. Needs one APK release shipping the new `sw.js`/`pwa-register.js` first; afterwards updates flow from Pages alone.
+
 Prerequisites: Node.js 24+, JDK 21, Android Studio 2026.1+ (or Android SDK with platform 37 + `ANDROID_HOME`). Uses Capacitor 9 pre-release (npm dist-tag `next`: AGP 9.4.1 / Gradle 9.8.2 / compileSdk 37), which the AppFunctions integration requires.
 
 ```bash

@@ -17,7 +17,7 @@ const INFO_SECTIONS = [
     heading: ICONS.sparkles + " Features",
     items: [
       "Difficulty (too easy " + ICONS.arrowRight + " hard) sets the coin/XP reward; deadlines count down and turn red when overdue.",
-      "Time limit: press " + ICONS.play + " Start on a task and finish within the limit for a bonus.",
+      "Time limit: the label is a toggle (off collapses the wheels and means no limit); set days/hours/minutes, then press " + ICONS.play + " Start and finish within the limit for a bonus.",
       "Repeat: none, daily, weekly, monthly, custom interval, or a 5-minute test mode " + ICONS.emDash + " optionally at a fixed time of day ('due at 6pm') or an interval after completion.",
       "Streaks " + ICONS.fire + " count consecutive on-time completions of repeating tasks.",
       "Daily/weekly goal bars pay coin bonuses; " + ICONS.star + " marks bonus tasks with extra rewards; " + ICONS.bolt + " is a random 1-hour x1.5 boost after completions.",

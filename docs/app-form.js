@@ -1,6 +1,6 @@
 import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
-import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_LIMIT_OPTIONS, WEEKDAY_CHECKBOXES, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, isRepeatingRepeat, labeledField, readScheduleValues } from "./app-util.js";
+import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, WEEKDAY_CHECKBOXES, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, isRepeatingRepeat, labeledField, readScheduleValues } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 
 const W = AppUI.wheels;
@@ -436,15 +436,15 @@ function syncCreateWeeklyWheels() {
     AppUI.resetSection.setFixedMode(repeat === "monthly" ? "monthly" : "weekly");
   }
   if (AppUI.ignoreSection) AppUI.ignoreSection.el.classList.toggle("hidden", repeat !== "weekly");
-  if (!ruleRepeat) return;
   const show = AppUI.createDeadlineEnabled;
   const offset = AppUI.deadlineKind === "offset";
+  if (AppUI.deadlineOffsetWrap) AppUI.deadlineOffsetWrap.classList.toggle("hidden", !ruleRepeat || !show || !offset);
+  if (!ruleRepeat) return;
   if (AppUI.scheduleControls) {
     AppUI.scheduleControls.el.classList.toggle("hidden", !show || offset);
   }
   const showDueAt = scheduleShowsTimeOfDay(AppUI.lastRepeat);
   AppUI.els.dueAtField.classList.toggle("hidden", !showDueAt || !show || offset);
-  if (AppUI.deadlineOffsetWrap) AppUI.deadlineOffsetWrap.classList.toggle("hidden", !show || !offset);
 }
 
 function syncDueAtLabel() {
@@ -487,7 +487,7 @@ function initForm() {
       repeat,
       values.deadline || "",
       W.list.value,
-      isNonTask ? 0 : Number(W.timeLimit.value)
+      isNonTask ? 0 : W.timeLimit.read()
     );
     if (isRepeatingRepeat(repeat)) {
       Game.editTask(taskId, values);

@@ -4,7 +4,7 @@ import { celebrateGoal } from "./goal-celebration.js";
 import { activateEdit, buildEditControlsRow, buildTitleInput, clearEditing, editingSubtaskOf, openEditRow, openSubtaskEdit } from "./app-edit.js";
 import { AppUI } from "./app-state.js";
 import { renderBalances, vibrateForReward } from "./app-ui.js";
-import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
+import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 
 const E = AppUI.edit;
@@ -160,7 +160,7 @@ function taskTimeBadge(task) {
   }
   const tl = document.createElement("span");
   tl.className = "badge timer";
-  tl.textContent = `${ICONS.timeLimit} ${task.timeLimit}m`;
+  tl.textContent = `${ICONS.timeLimit} ${formatDurationMinutes(task.timeLimit)}`;
   return tl;
 }
 
@@ -348,7 +348,7 @@ function taskActionsNode(task) {
     start.className = "task-start";
     start.type = "button";
     start.textContent = ICONS.play + " Start";
-    start.title = `Finish within ${task.timeLimit} min for a bonus`;
+    start.title = `Finish within ${formatDurationMinutes(task.timeLimit)} for a bonus`;
     start.addEventListener("click", () => Game.startTask(task));
     actions.appendChild(start);
   }

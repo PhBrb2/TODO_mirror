@@ -1,7 +1,7 @@
 import * as Game from "./game.js";
 import { buildRuleSection, buildScheduleControls, scheduleShowsTimeOfDay } from "./app-form.js";
 import { AppUI } from "./app-state.js";
-import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_LIMIT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
+import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createTimeLimitField, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
 import { showToast } from "./app-ui.js";
 import { render } from "./app-list.js";
 import { ICONS } from "./game-icons.js";
@@ -190,7 +190,7 @@ function buildEditSelectors(task, listSel, diff, rep, scheduleArea, timeLimit) {
   timeRow.appendChild(scheduleArea.deadlineSlot);
   const timeLimitRow = document.createElement("div");
   timeLimitRow.className = "edit-selectors-row";
-  timeLimitRow.appendChild(labeledField(ICONS.timeLimit + " Time limit", [timeLimit.el]));
+  timeLimitRow.appendChild(timeLimit.el);
   selectors.appendChild(mainRow);
   selectors.appendChild(scheduleArea.scheduleWrap);
   selectors.appendChild(timeRow);
@@ -240,12 +240,12 @@ function syncWeeklyWheels(scheduleArea) {
     scheduleArea.resetSection.setFixedMode(repeat === "monthly" ? "monthly" : "weekly");
   }
   if (scheduleArea.ignoreSection) scheduleArea.ignoreSection.el.classList.toggle("hidden", repeat !== "weekly");
-  if (!ruleRepeat) return;
   const show = scheduleArea.deadlineEnabled;
   const offset = scheduleArea.deadlineKind === "offset";
+  if (scheduleArea.deadlineOffsetWrap) scheduleArea.deadlineOffsetWrap.classList.toggle("hidden", !ruleRepeat || !show || !offset);
+  if (!ruleRepeat) return;
   if (scheduleArea.schedule) scheduleArea.schedule.el.classList.toggle("hidden", !show || offset);
   if (scheduleArea.dueAtField) scheduleArea.dueAtField.classList.toggle("hidden", !show || offset);
-  if (scheduleArea.deadlineOffsetWrap) scheduleArea.deadlineOffsetWrap.classList.toggle("hidden", !show || !offset);
 }
 
 function buildEditScheduleArea(task) {
@@ -372,7 +372,7 @@ function saveEditRow(task, edit) {
     title: edit.titleInput.value,
     repeat,
     list: listSel.value,
-    timeLimit: Number(timeLimit.value),
+    timeLimit: timeLimit.read(),
     ...readScheduleValues(scheduleArea.schedule.read),
   };
   if (scheduleArea.dueAt) {
@@ -434,7 +434,7 @@ function openEditRow(task) {
     listSel: createWheel(LIST_OPTIONS, task.list || "todo", "List", null, true),
     diff: createWheel(DIFFICULTY_OPTIONS, task.difficulty ?? "easy", "Difficulty", null, true),
     rep: createWheel(REPEAT_OPTIONS, task.repeat, "Repeat", null, true),
-    timeLimit: createWheel(TIME_LIMIT_OPTIONS, task.timeLimit || 0, "Time limit", null, true),
+    timeLimit: createTimeLimitField(task.timeLimit || 0, { enabled: task.timeLimit > 0, compact: true }),
     scheduleArea: null,
     titleInput: null,
   };

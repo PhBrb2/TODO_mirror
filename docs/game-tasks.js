@@ -1,4 +1,4 @@
-import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, TASK_LISTS, TIME_LIMIT_MINUTES, WEEKLY_GOAL_REWARD } from "./game-constants.js";
+import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, TASK_LISTS, WEEKLY_GOAL_REWARD } from "./game-constants.js";
 import { normalizeRule } from "./game-rules.js";
 import { applyFirstTaskBonus, maybeStartBoost } from "./game-progression.js";
 import { achievementProgressFromCompletion, announceAchievements, announceLevelUp, awardSubtask, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestones, grantXpAndCoins, reachedGoalCount, reachedWeeklyGoalCount, trackAchievement, trackDailyGoal, updateStreak } from "./game-rewards.js";
@@ -6,6 +6,12 @@ import { isIgnored, isoWeekKey, nextDeadlineFor, nextOccurrence, repeatKey } fro
 import { clampWeekdays, itemIsOwned, emitPromptDifficultyRating, emitRender, saveState, emitToast, state } from "./game-state.js";
 import { hapticImpact, hapticNotification } from "./native-bridge.js";
 import { ICONS } from "./game-icons.js";
+
+// Time limit is stored in minutes; any positive value is allowed, 0 = no limit.
+function normalizeTimeLimit(v) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
 
 function highlightRating(task, now) {
   let score = 0;
@@ -94,7 +100,7 @@ function addTask(title, difficulty, repeat, deadlineInput, list, timeLimit = 0) 
     ignoreRule: null,
     pinned: false,
     streakFreezeKey: null,
-    timeLimit: isNonTask ? 0 : (TIME_LIMIT_MINUTES.includes(timeLimit) ? timeLimit : 0),
+    timeLimit: isNonTask ? 0 : normalizeTimeLimit(timeLimit),
     startedAt: 0,
     ratedDifficulty: null,
     difficultySuggested: false,
@@ -736,7 +742,7 @@ const EDIT_UPDATERS = {
     task.repeatCustomMs = Math.max(60000, Math.floor(v));
   },
   timeLimit(task, v) {
-    task.timeLimit = TIME_LIMIT_MINUTES.includes(v) ? v : 0;
+    task.timeLimit = normalizeTimeLimit(v);
   },
   pinned(task, v) {
     task.pinned = v === true;
