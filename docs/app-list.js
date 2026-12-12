@@ -343,6 +343,9 @@ function taskActionsNode(task) {
   actions.appendChild(edit);
   actions.appendChild(del);
 
+  // The Start button lives outside .task-actions so it stays visible even
+  // when the action buttons are hidden (body.actions-hidden / edit mode).
+  let startWrap = null;
   if (task.timeLimit && !task.done && timeLimitRemaining(task, Date.now()) <= 0) {
     const start = document.createElement("button");
     start.className = "task-start";
@@ -350,9 +353,11 @@ function taskActionsNode(task) {
     start.textContent = ICONS.play + " Start";
     start.title = `Finish within ${formatDurationMinutes(task.timeLimit)} for a bonus`;
     start.addEventListener("click", () => Game.startTask(task));
-    actions.appendChild(start);
+    startWrap = document.createElement("div");
+    startWrap.className = "task-start-wrap";
+    startWrap.appendChild(start);
   }
-  return actions;
+  return { actions, startWrap };
 }
 
 function expandTaskChain(task) {
@@ -427,7 +432,9 @@ function groupNode(task, chainInfo = null, chainVis = null) {
   }
   body.appendChild(children);
   li.appendChild(body);
-  li.appendChild(taskActionsNode(task));
+  const { actions, startWrap } = taskActionsNode(task);
+  if (startWrap) li.appendChild(startWrap);
+  li.appendChild(actions);
   return li;
 }
 
@@ -474,7 +481,9 @@ function taskNode(task, chainInfo = null, chainUi = null, chainVis = null) {
     li.appendChild(cb);
   }
   li.appendChild(body);
-  li.appendChild(taskActionsNode(task));
+  const { actions, startWrap } = taskActionsNode(task);
+  if (startWrap) li.appendChild(startWrap);
+  li.appendChild(actions);
   return li;
 }
 
@@ -487,6 +496,14 @@ let prevDailyReached = null;
 let prevWeeklyReached = null;
 let dailyHoldGoal = null;
 let weeklyHoldGoal = null;
+let dailyGoalDist = Infinity;
+let weeklyGoalDist = Infinity;
+
+// Golden + sparkling only at goal-1 (1 task away from the next goal).
+function applyGoalBarState(barEl, dist) {
+  barEl.classList.toggle("golden", dist === 1);
+  barEl.classList.toggle("sparkling", dist === 1);
+}
 
 function renderBarFill(barEl, pct) {
   barEl.innerHTML = "";
@@ -514,6 +531,10 @@ function renderDailyProgress() {
     !holdGoal && reached >= goals.length
       ? `${Game.state.dailyCompleted} ${ICONS.check} all goals done`
       : `${completed}/${nextGoal}`;
+  dailyGoalDist = nextGoal - completed;
+  // During the goal celebration (hold) keep the goal-1 golden look; it only
+  // returns to normal afterwards, when the hold ends.
+  applyGoalBarState(AppUI.els.dailyBar, holdGoal ? 1 : dailyGoalDist);
   renderBarFill(AppUI.els.dailyBar, (completed / nextGoal) * 100);
 }
 
@@ -535,6 +556,8 @@ function renderWeeklyProgress() {
     !holdGoal && reached >= goals.length
       ? `${Game.state.weeklyCompleted} ${ICONS.check}`
       : `${completed}/${nextGoal}`;
+  weeklyGoalDist = nextGoal - completed;
+  applyGoalBarState(AppUI.els.weeklyBar, holdGoal ? 1 : weeklyGoalDist);
   renderBarFill(AppUI.els.weeklyBar, (completed / nextGoal) * 100);
 }
 
@@ -606,6 +629,20 @@ function spawnBoostSparkle() {
   );
 }
 
+// Small gold sparks at random points along a goal bar that is 1 task away.
+function spawnGoalSparkles() {
+  for (const [barEl, dist] of [[AppUI.els.dailyBar, dailyGoalDist], [AppUI.els.weeklyBar, weeklyGoalDist]]) {
+    if (dist !== 1 || !barEl) continue;
+    const r = barEl.getBoundingClientRect();
+    if (r.width <= 0) continue;
+    Confetti.burstAt(
+      { x: r.left + Math.random() * r.width, y: r.top + r.height / 2, width: 0, height: r.height },
+      1,
+      { colors: ["#ffd700", "#f2a900", "#fff3b0"], sizePx: 3, vyMin: -50, vyMax: -15, vx: 10, spin: 240, gravity: 400, lifetimeMs: 450 }
+    );
+  }
+}
+
 function updateBoostBar() {
   const active = Game.isBoostActive();
   AppUI.els.boostBannerEl.classList.toggle("hidden", !active);
@@ -662,4 +699,4 @@ function updateLiveClocks() {
 
 }
 
-export { deleteTaskWithConfirm, render, spawnBoostSparkle, subtaskAddRow, subtaskCheckbox, subtaskListNode, subtaskRow, taskActionsNode, taskCheckbox, taskMetaNode, taskNode, taskTimeBadge, taskTitleNode, tasksForTab, updateLiveClocks  };
+export { deleteTaskWithConfirm, render, spawnBoostSparkle, spawnGoalSparkles, subtaskAddRow, subtaskCheckbox, subtaskListNode, subtaskRow, taskActionsNode, taskCheckbox, taskMetaNode, taskNode, taskTimeBadge, taskTitleNode, tasksForTab, updateLiveClocks  };

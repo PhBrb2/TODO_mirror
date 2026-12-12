@@ -207,6 +207,21 @@ body.actions-hidden .subtask-add { display: none; }
   transition: width 0.4s ease;
 }
 
+/* Goal bar 1 task away from the next goal: golden and sparkling. */
+.daily-bar.golden .daily-bar-fill {
+  background: linear-gradient(90deg, #f7c04a, #f2a900 60%, #ffd700);
+  box-shadow: 0 0 8px 2px rgba(242, 169, 0, 0.55);
+}
+
+.daily-bar.sparkling .daily-bar-fill {
+  animation: goal-shimmer 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes goal-shimmer {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.45); }
+}
+
 .version {
   flex: 0 0 auto;
   align-self: flex-end;
@@ -315,6 +330,8 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
 .badge.timer { background: #e8f0ff; color: #3f6ab5; margin-left: 4px; }
 .badge.timer.running { background: #dcebff; color: #23509c; font-variant-numeric: tabular-nums; }
 .badge.timer.overdue { background: #ffe3e3; color: #c0392b; }
+.task-start-wrap { display: flex; align-items: center; flex-shrink: 0; }
+
 .task-start { font-size: 0.75rem; padding: 2px 8px; margin-right: 4px; }
 .task-meta .badge.task-enable { cursor: pointer; color: var(--accent); }
 .task-meta .badge.task-enable:hover { text-decoration: underline; }

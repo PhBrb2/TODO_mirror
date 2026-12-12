@@ -3,9 +3,9 @@ import { STORAGE_KEY } from "./game-constants.js";
 function readRoomEnabled() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (isRecord(data) && isRecord(data.state)) return data.state.roomEnabled !== false;
+    if (isRecord(data) && isRecord(data.state)) return data.state.roomEnabled === true;
   } catch {}
-  return true;
+  return false;
 }
 
 function isRecord(v) {

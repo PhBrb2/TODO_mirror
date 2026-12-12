@@ -458,7 +458,7 @@ function initOverlays() {
     showToast(`${ICONS.sunrise} Your day now starts at ${els.dayStartSelect.value.padStart(2, "0")}:00`);
   });
 
-  els.roomEnabledCheck.checked = Game.state.roomEnabled !== false;
+  els.roomEnabledCheck.checked = Game.state.roomEnabled === true;
   els.roomEnabledCheck.addEventListener("change", () => {
     Game.setRoomEnabled(els.roomEnabledCheck.checked);
     window.location.reload();

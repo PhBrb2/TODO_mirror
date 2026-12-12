@@ -24,6 +24,8 @@ function highlightRating(task, now) {
   if (task.repeat !== "none" && task.streak > 0) {
     score = Math.min(50, score + 15 + task.streak * 2);
   }
+  // A task with a running time limit is being worked on right now: boost it.
+  if (task.timeLimit && task.startedAt && now - task.startedAt < task.timeLimit * 60000) score += 30;
   if (task.difficulty === "hard") score += 10;
   else if (task.difficulty === "medium") score += 5;
   if (task.list === "backlog") score -= 10;

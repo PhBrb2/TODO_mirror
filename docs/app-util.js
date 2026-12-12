@@ -130,20 +130,32 @@ function buildSelect(options, selected) {
   return select;
 }
 
-function formatMinutesSeconds(remaining) {
-  const m = Math.floor(remaining / 60000);
-  const s = Math.floor((remaining % 60000) / 1000);
-  return `${m}m ${s}s`;
+function splitUnits(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  return {
+    d: Math.floor(s / 86400),
+    h: Math.floor((s % 86400) / 3600),
+    m: Math.floor((s % 3600) / 60),
+    s: s % 60,
+  };
 }
 
+// Running timer: two most significant units, seconds only below 1 minute —
+// never "209m 30s"; stays "3h 29m" until it drops below 1h.
+function formatMinutesSeconds(remaining) {
+  const u = splitUnits(remaining / 1000);
+  if (u.d > 0) return u.h > 0 ? `${u.d}d ${u.h}h` : `${u.d}d`;
+  if (u.h > 0) return u.m > 0 ? `${u.h}h ${u.m}m` : `${u.h}h`;
+  if (u.m > 0) return `${u.m}m ${u.s}s`;
+  return `${u.s}s`;
+}
+
+// Static limit (minutes): same unit ladder without seconds.
 function formatDurationMinutes(total) {
-  const m = Math.floor(Number(total) || 0);
-  if (m < 60) return `${m}m`;
-  const d = Math.floor(m / 1440);
-  const h = Math.floor((m % 1440) / 60);
-  const mm = m % 60;
-  if (d > 0) return h > 0 ? `${d}d ${h}h` : `${d}d`;
-  return mm > 0 ? `${h}h ${mm}m` : `${h}h`;
+  const u = splitUnits(Math.max(0, Math.floor(Number(total) || 0)) * 60);
+  if (u.d > 0) return u.h > 0 ? `${u.d}d ${u.h}h` : `${u.d}d`;
+  if (u.h > 0) return u.m > 0 ? `${u.h}h ${u.m}m` : `${u.h}h`;
+  return `${u.m}m`;
 }
 
 // Time limit as days/hours/minutes wheels (stored as minutes; all zero = no limit).
