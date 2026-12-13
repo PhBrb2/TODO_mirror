@@ -54,7 +54,6 @@
         <div class="task-tabs" id="task-tabs">
           <button type="button" data-tab="highlight" class="active">Highlight</button>
           <button type="button" data-tab="todo">Todo</button>
-          <button type="button" data-tab="backlog">Backlog</button>
           <button type="button" data-tab="fun">Fun</button>
           <button id="toggle-actions-btn" type="button" aria-label="Show edit and delete buttons" aria-pressed="false"><span data-icon="pencil"></span></button>
         </div>
@@ -66,10 +65,11 @@
             <input id="task-input" type="text" placeholder="New task..." autocomplete="off" maxlength="80" required>
             <button type="submit" id="add-btn">Add</button>
           </div>
+          <div class="form-row" id="fun-row"><div class="labeled-field" id="fun-field"></div></div>
           <div class="form-row form-row-labeled">
             <div class="labeled-field">
-              <span class="field-label">Type</span>
-              <div id="list-wheel"></div>
+              <span class="field-label">Importance</span>
+              <div id="importance-wheel"></div>
             </div>
             <div class="labeled-field">
               <span class="field-label">Difficulty</span>
@@ -158,6 +158,7 @@
         <label class="deadline-label" id="settings-room-wrap"><span data-icon="couch"></span> Show room
           <input type="checkbox" id="room-enabled-check" aria-label="Show 3D room">
         </label>
+        <button type="button" class="deadline-label hidden" id="settings-notifications-link"><span data-icon="bell"></span> Notifications are disabled — tap to enable in system settings</button>
         <label class="deadline-label" id="settings-autoclean-wrap"><span data-icon="trash"></span> Remove completed one-off tasks after 30 days
           <input type="checkbox" id="auto-clean-check" aria-label="Automatically remove completed non-repeating tasks after 30 days">
         </label>

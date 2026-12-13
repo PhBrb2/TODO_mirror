@@ -1,8 +1,8 @@
 import * as Game from "./game.js";
 import { buildRuleSection, buildScheduleControls, scheduleShowsTimeOfDay } from "./app-form.js";
 import { AppUI } from "./app-state.js";
-import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createTimeLimitField, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
-import { showToast } from "./app-ui.js";
+import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createTimeLimitField, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
+import { funToggleCelebration, showToast } from "./app-ui.js";
 import { render } from "./app-list.js";
 import { ICONS } from "./game-icons.js";
 
@@ -177,12 +177,22 @@ function promptDifficultyRating(task) {
   }));
 }
 
-function buildEditSelectors(task, listSel, diff, rep, scheduleArea, timeLimit) {
+function buildEditSelectors(task, importance, funToggle, diff, rep, scheduleArea, timeLimit) {
   const selectors = document.createElement("div");
   selectors.className = "edit-selectors";
+  // Fun toggle gets its own row above the selector row, left-aligned and
+  // bigger - exactly like the create form's fun button.
+  const funRow = document.createElement("div");
+  funRow.className = "form-row edit-fun-row";
+  // Bare labeled-field without a text label, exactly like the create form's
+  // #fun-field, so no "Fun" caption sits above the button.
+  const funField = document.createElement("div");
+  funField.className = "labeled-field";
+  funField.appendChild(funToggle);
+  funRow.appendChild(funField);
   const mainRow = document.createElement("div");
   mainRow.className = "edit-selectors-row";
-  mainRow.appendChild(labeledField("Type", [listSel.el]));
+  mainRow.appendChild(labeledField("Importance", [importance.el]));
   mainRow.appendChild(labeledField("Difficulty", [diff.el]));
   mainRow.appendChild(labeledField("Repeat", [rep.el]));
   const timeRow = document.createElement("div");
@@ -191,6 +201,7 @@ function buildEditSelectors(task, listSel, diff, rep, scheduleArea, timeLimit) {
   const timeLimitRow = document.createElement("div");
   timeLimitRow.className = "edit-selectors-row";
   timeLimitRow.appendChild(timeLimit.el);
+  selectors.appendChild(funRow);
   selectors.appendChild(mainRow);
   selectors.appendChild(scheduleArea.scheduleWrap);
   selectors.appendChild(timeRow);
@@ -307,8 +318,8 @@ function buildEditScheduleArea(task) {
 }
 
 function refreshEditSchedule(task, edit) {
-  const { listSel, rep, scheduleArea } = edit;
-  const repeat = listSel.value === "fun" ? "none" : rep.value;
+  const { rep, scheduleArea } = edit;
+  const repeat = edit.funOn ? "none" : rep.value;
   scheduleArea.repeat = repeat;
   if (scheduleArea.dueAt) scheduleArea.scheduleValues.repeatTime = scheduleArea.dueAt.read();
   Object.assign(scheduleArea.scheduleValues, readScheduleValues(scheduleArea.schedule.read));
@@ -355,23 +366,24 @@ function syncEditDueAtLabel(scheduleArea) {
 }
 
 function updateEditWheelsEnabled(task, edit) {
-  const isFun = edit.listSel.value === "fun" || edit.listSel.value === "group";
-  edit.diff.disabled = isFun || task.subtasks.length > 0;
+  const isFun = edit.funOn || task.list === "group";
+  edit.diff.disabled = task.subtasks.length > 0; // chains derive difficulty from their subtasks; fun tasks may set it
   edit.rep.disabled = isFun;
   edit.diff.el.title = task.subtasks.length > 0
     ? "Difficulty is derived from the most difficult sub-task"
     : "";
-  edit.rep.el.title = isFun ? (edit.listSel.value === "group" ? "Groups never repeat" : "Fun tasks never repeat") : "";
+  edit.rep.el.title = isFun ? (task.list === "group" ? "Groups never repeat" : "Fun tasks never repeat") : "";
 }
 
 function saveEditRow(task, edit) {
-  const { listSel, rep, diff, timeLimit, scheduleArea } = edit;
-  const isFun = listSel.value === "fun" || listSel.value === "group";
+  const { rep, diff, timeLimit, scheduleArea } = edit;
+  const isFun = edit.funOn || task.list === "group";
   const repeat = isFun ? "none" : rep.value;
   const updates = {
     title: edit.titleInput.value,
     repeat,
-    list: listSel.value,
+    importance: Number(edit.importance.value) || 0,
+    fun: edit.funOn === true,
     timeLimit: timeLimit.read(),
     ...readScheduleValues(scheduleArea.schedule.read),
   };
@@ -407,7 +419,7 @@ function saveEditRow(task, edit) {
     if (scheduleArea.resetSection) updates.resetRule = scheduleArea.resetSection.read();
     if (repeat === "weekly" && scheduleArea.ignoreSection) updates.ignoreRule = scheduleArea.ignoreSection.read();
   }
-  if (!isFun) updates.difficulty = diff.value;
+  updates.difficulty = diff.value; // fun tasks may carry a difficulty (reward stays fixed)
   clearEditing();
   Game.editTask(task.id, updates);
 }
@@ -431,23 +443,29 @@ function openEditRow(task) {
   }
 
   const edit = {
-    listSel: createWheel(LIST_OPTIONS, task.list || "todo", "List", null, true),
+    importance: createWheel(IMPORTANCE_OPTIONS, String(task.importance ?? 3), "Importance", null, true),
+    funOn: task.fun === true,
+    funToggle: null,
     diff: createWheel(DIFFICULTY_OPTIONS, task.difficulty ?? "easy", "Difficulty", null, true),
     rep: createWheel(REPEAT_OPTIONS, task.repeat, "Repeat", null, true),
     timeLimit: createTimeLimitField(task.timeLimit || 0, { enabled: task.timeLimit > 0, compact: true }),
     scheduleArea: null,
     titleInput: null,
   };
-  edit.rep.el.title = task.list === "fun" ? "Fun tasks never repeat" : "";
+  edit.rep.el.title = task.fun ? "Fun tasks never repeat" : "";
   const onChange = () => {
     updateEditWheelsEnabled(task, edit);
     refreshEditSchedule(task, edit);
   };
-  edit.listSel = createWheel(LIST_OPTIONS, task.list || "todo", "List", onChange, true);
+  edit.funToggle = createFieldToggle(edit.funOn, (on) => {
+    edit.funOn = on;
+    if (on) funToggleCelebration(edit.funToggle); // same party burst as the create form
+    onChange();
+  }, ICONS.party + " Fun", "Toggle fun task (fixed reward, not counted toward goals)");
   edit.rep = createWheel(REPEAT_OPTIONS, task.repeat, "Repeat", onChange, true);
   edit.scheduleArea = buildEditScheduleArea(task);
 
-  const selectors = buildEditSelectors(task, edit.listSel, edit.diff, edit.rep, edit.scheduleArea, edit.timeLimit);
+  const selectors = buildEditSelectors(task, edit.importance, edit.funToggle, edit.diff, edit.rep, edit.scheduleArea, edit.timeLimit);
 
   updateEditWheelsEnabled(task, edit);
   refreshEditSchedule(task, edit);

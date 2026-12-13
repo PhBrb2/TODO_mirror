@@ -4,7 +4,7 @@ import { celebrateGoal } from "./goal-celebration.js";
 import { activateEdit, buildEditControlsRow, buildTitleInput, clearEditing, editingSubtaskOf, openEditRow, openSubtaskEdit } from "./app-edit.js";
 import { AppUI } from "./app-state.js";
 import { renderBalances, vibrateForReward } from "./app-ui.js";
-import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
+import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 
 const E = AppUI.edit;
@@ -399,7 +399,8 @@ function groupNode(task, chainInfo = null, chainVis = null) {
   const li = document.createElement("li");
   li.className = "task group";
   li.dataset.id = task.id;
-  li.title = "Group";
+  li.style.setProperty("--imp-color", Game.importanceColor(task.importance));
+  li.title = "Group · importance " + (task.importance ?? 3);
   const editingThisTask = E.taskId === task.id && E.pending && E.pending.kind === "task"
     || (E.pending && E.pending.kind === "restore" && E.pending.taskId === task.id);
   const body = document.createElement("div");
@@ -441,9 +442,10 @@ function groupNode(task, chainInfo = null, chainVis = null) {
 function taskNode(task, chainInfo = null, chainUi = null, chainVis = null) {
   if (task.list === "group") return groupNode(task, chainInfo, chainVis);
   const li = document.createElement("li");
-  li.className = "task diff-" + (task.difficulty || "fun") + (task.list === "fun" ? " fun" : "") + (task.done ? " done" : "") + (Game.isIgnored(task) ? " ignored" : "");
+  li.className = "task diff-" + (task.difficulty || "fun") + (task.fun ? " fun" : "") + (task.done ? " done" : "") + (Game.isIgnored(task) ? " ignored" : "");
   li.dataset.id = task.id;
-  li.title = task.list === "fun" ? "Fun task" : "Difficulty: " + task.difficulty.replace("_", " ");
+  li.style.setProperty("--imp-color", Game.importanceColor(task.importance));
+  li.title = "Importance " + (task.importance ?? 3) + " · " + (task.fun ? "Fun task" : "Difficulty: " + task.difficulty.replace("_", " "));
   const liColor = chainInfo ? chainInfo.branchDots.get(task.id) : null;
   if (liColor && chainUi && (chainUi.inlineLink || chainUi.zigzagAbove)) {
     li.appendChild(chainDot("chain-corner-dot", liColor));
@@ -489,7 +491,8 @@ function taskNode(task, chainInfo = null, chainUi = null, chainVis = null) {
 
 function tasksForTab() {
   if (AppUI.activeTab === "highlight") return Game.highlightTasks().filter((t) => !t.groupId);
-  return Game.state.tasks.filter((t) => !t.groupId && ((t.list || "todo") === AppUI.activeTab || t.list === "group"));
+  if (AppUI.activeTab === "fun") return Game.state.tasks.filter((t) => !t.groupId && t.fun === true);
+  return Game.state.tasks.filter((t) => !t.groupId && !t.fun); // todo tab also shows group headers
 }
 
 let prevDailyReached = null;
@@ -568,7 +571,7 @@ function renderProgress() {
 
 let render = function () {
   const visible = tasksForTab();
-  const base = AppUI.activeTab === "highlight" ? sortHighlightTasks(visible) : sortTasks(visible);
+  const base = AppUI.activeTab === "highlight" ? Game.sortHighlights(visible) : sortTasks(visible);
   const sorted = chainOrdered(visible, base);
   const chainVis = chainVisibility(Game.state.tasks, isGlobalEditMode() || AppUI.activeTab === "highlight", (h) => AppUI.expandedChains.has("t:" + h));
   const chainInfo = buildChainColorInfo(Game.state.tasks);

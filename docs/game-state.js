@@ -99,7 +99,14 @@ function migrateSubtask(st) {
 const TASK_FIELD_MIGRATORS = {
   id: (raw, i) => num(raw.id, i + 1),
   title: (raw) => str(raw.title, "Untitled"),
-  list: (raw) => (TASK_LISTS.includes(raw.list) ? raw.list : "todo"),
+  // schema 4: list keeps only "group"; everything else becomes importance + fun.
+  list: (raw) => (raw.list === "group" ? "group" : "todo"),
+  importance: (raw) => {
+    const n = num(raw.importance, NaN);
+    if (Number.isFinite(n)) return Math.min(10, Math.max(0, Math.round(n)));
+    return raw.list === "backlog" ? 2 : raw.list === "fun" ? 3 : 5;
+  },
+  fun: (raw) => raw.fun === true || raw.list === "fun",
   difficulty: (raw) => (raw.difficulty in COIN_REWARD ? raw.difficulty : "easy"),
   repeat: (raw) => (REPEAT_VALUES.includes(raw.repeat) ? raw.repeat : "none"),
   done: (raw) => raw.done === true,

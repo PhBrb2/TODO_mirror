@@ -28,9 +28,9 @@ function highlightRating(task, now) {
   if (task.timeLimit && task.startedAt && now - task.startedAt < task.timeLimit * 60000) score += 30;
   if (task.difficulty === "hard") score += 10;
   else if (task.difficulty === "medium") score += 5;
-  if (task.list === "backlog") score -= 10;
   if (isIgnored(task, now)) score -= 30;
-  if (task.list === "fun") score += 1; // fun tasks show in highlights, but with a low rating
+  score += (task.importance || 0) * 2; // importance drives highlight priority (factor 2)
+  if (task.fun) score += 1; // fun tasks show in highlights, but with a low rating
   return score;
 }
 
@@ -69,16 +69,31 @@ function highlightTasks() {
   return result;
 }
 
-function addTask(title, difficulty, repeat, deadlineInput, list, timeLimit = 0) {
-  const taskList = TASK_LISTS.includes(list) ? list : "todo";
-  const isFun = taskList === "fun";
-  const isNonTask = isFun || taskList === "group";
+// Display order for highlights, shared by the app's Highlight tab and the
+// widget: pinned first, then by highlight rating (highest first), then
+// creation order. (Done tasks never reach this - highlightTasks filters them.)
+function sortHighlights(tasks, now = Date.now()) {
+  return [...tasks].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const byScore = highlightRating(b, now) - highlightRating(a, now);
+    if (byScore !== 0) return byScore;
+    if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+    return a.id - b.id;
+  });
+}
+
+function addTask(title, difficulty, repeat, deadlineInput, importance = 3, fun = false, timeLimit = 0) {
+  const taskList = "todo";
+  const isFun = fun === true;
+  const isNonTask = isFun; // fun keeps the old fixed-reward, no-goal-counting behaviour
   const isBonus = !isNonTask && Math.random() < BONUS_TASK_RATE;
   const task = {
     id: state.nextId++,
     title,
     list: taskList,
-    difficulty: isNonTask ? null : difficulty,
+    importance: Math.min(10, Math.max(0, Math.round(Number(importance) || 0))),
+    fun: isFun,
+    difficulty: difficulty || null, // fun tasks may carry a difficulty (fixed reward stays)
     repeat: isNonTask ? "none" : repeat,
     done: false,
     createdAt: Date.now(),
@@ -182,7 +197,7 @@ function chainIn(siblings, item, targetId, linkEmoji) {
   if (!item) return { ok: false, reason: "not chainable" };
   const target = siblings.find((s) => s.id === targetId);
   if (!target || target.id === item.id) return { ok: false, reason: "invalid target" };
-  if (item.list === "fun" || target.list === "fun") {
+  if (item.fun || target.fun) {
     return { ok: false, reason: "fun not chainable" };
   }
   if (item.list !== target.list) {
@@ -195,7 +210,7 @@ function chainIn(siblings, item, targetId, linkEmoji) {
   item.chainedAfter = target.id;
   const headList = chainHead(siblings, item).list;
   for (const other of siblings) {
-    if (other.list === "fun") continue;
+    if (other.fun) continue;
     if (chainHead(siblings, other) === chainHead(siblings, item)) other.list = headList;
   }
   saveState();
@@ -359,7 +374,7 @@ function completeFunTask(task) {
 }
 
 function completeTask(task) {
-  if (task.list === "fun") return completeFunTask(task);
+  if (task.fun) return completeFunTask(task);
   if (!chainSatisfiesDependency(task)) {
     emitToast(`${ICONS.brick} "${task.title}" is chained ${ICONS.emDash} complete "${chainPredecessor(task).title}" first`);
     return;
@@ -564,7 +579,7 @@ function chainedSuccessorsOf(task) {
 }
 
 function uncompleteTask(task, cascadeSubtasks = true) {
-  if (task.list === "fun") return uncompleteFunTask(task);
+  if (task.fun) return uncompleteFunTask(task);
   if (cascadeSubtasks && task.subtasks && task.subtasks.length > 0) {
     for (const st of task.subtasks) {
       if (!st.done) continue;
@@ -655,7 +670,7 @@ function purgeOldCompletedTasks() {
   if (days <= 0) return;
   const cutoff = Date.now() - days * 86400000;
   const removed = state.tasks.filter(
-    (t) => t.done && t.completedAt && t.repeat === "none" && t.list !== "fun" && t.list !== "group" && t.completedAt <= cutoff
+    (t) => t.done && t.completedAt && t.repeat === "none" && !t.fun && t.list !== "group" && t.completedAt <= cutoff
   );
   if (!removed.length) return;
   const removedIds = new Set(removed.map((t) => t.id));
@@ -686,6 +701,13 @@ const EDIT_UPDATERS = {
   title(task, v) {
     const t = String(v).trim();
     if (t) task.title = t;
+  },
+  importance(task, v) {
+    const n = Math.round(Number(v));
+    task.importance = Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 0;
+  },
+  fun(task, v) {
+    task.fun = v === true;
   },
   list(task, v) {
     if (!TASK_LISTS.includes(v) || v === task.list) return;
@@ -774,4 +796,4 @@ function editTask(id, updates) {
   emitRender();
 }
 
-export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightTasks, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };
+export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightTasks, sortHighlights, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };

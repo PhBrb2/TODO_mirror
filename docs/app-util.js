@@ -33,12 +33,7 @@ const TIME_OF_DAY_HOURS_OPTIONS = Array.from({ length: 24 }, (_, i) => [i, Strin
 
 const TIME_OF_DAY_MINUTES_OPTIONS = Array.from({ length: 60 }, (_, i) => [i, String(i).padStart(2, "0")]);
 
-const LIST_OPTIONS = [
-  ["todo", "Todo"],
-  ["backlog", "Backlog"],
-  ["fun", "Fun"],
-  ["group", ICONS.chest + " Group"],
-];
+const IMPORTANCE_OPTIONS = Array.from({ length: 11 }, (_, i) => [String(i), String(i)]);
 
 function createWheel(options, selected, label, onChange, compact = false) {
   return WheelSelect.createWheelSelect(options, { selected, label, onChange, compact });
@@ -230,30 +225,8 @@ function formatDeadline(ts) {
   return `${ICONS.alarm} ${tstr} left`;
 }
 
-function sortHighlightTasks(tasks) {
-  const rank = { too_easy: 0, easy: 1, medium: 2, hard: 3 };
-  return [...tasks].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    const aDue = a.deadline && !a.done ? a.deadline : Infinity;
-    const bDue = b.deadline && !b.done ? b.deadline : Infinity;
-    if (aDue !== bDue) return aDue - bDue;
-    if (rank[a.difficulty] !== rank[b.difficulty]) {
-      return rank[a.difficulty] - rank[b.difficulty];
-    }
-    return a.createdAt - b.createdAt;
-  });
-}
-
 // Lists outside the Highlight tab: pinned first, then A-Z within each group -
 // open, open but ignored, done repeating, done one-off.
-// First actual letter of a title, ignoring leading emojis/symbols/whitespace
-// ("🧪 Test" -> "T", "  Apple" -> "A"); "" when the title has no letter.
-function firstLetterKey(title) {
-  const m = /\p{L}/u.exec(title || "");
-  return m ? m[0].toUpperCase() : "";
-}
-
 function sortTasks(tasks) {
   const now = Date.now();
   const bucket = (t) => {
@@ -264,9 +237,9 @@ function sortTasks(tasks) {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     const byBucket = bucket(a) - bucket(b);
     if (byBucket !== 0) return byBucket;
-    // Alphabetical by first letter (emojis/whitespace ignored), full title as tiebreak.
-    const byTitle = firstLetterKey(a.title).localeCompare(firstLetterKey(b.title)) || a.title.localeCompare(b.title);
-    if (byTitle !== 0) return byTitle;
+    // By importance (highest first), then creation order.
+    const byImportance = (b.importance || 0) - (a.importance || 0);
+    if (byImportance !== 0) return byImportance;
     if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
     return a.id - b.id;
   });
@@ -538,4 +511,4 @@ function labeledField(labelText, els, hidden = false, labelExtra = null) {
   return field;
 }
 
-export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createTimeLimitField, createTimeLimitWheels, createWheel, deadlineInputValue, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, readScheduleValues, scheduleValuesFromTask, sortHighlightTasks, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };
+export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createTimeLimitField, createTimeLimitWheels, createWheel, deadlineInputValue, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, readScheduleValues, scheduleValuesFromTask, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };

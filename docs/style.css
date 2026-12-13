@@ -312,6 +312,19 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
   background: linear-gradient(180deg, #ff5f6d 0%, #ffc371 20%, #f9f871 40%, #7bed9f 60%, #70a1ff 80%, #e056fd 100%);
 }
 
+/* Importance (priority) stripe sits immediately left of the difficulty stripe;
+   its color is set per task via --imp-color (see importanceColor in
+   game-constants.js). */
+.task::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 6px;
+  width: 6px;
+  height: 100%;
+  background: var(--imp-color, transparent);
+}
+
 .badge {
   display: inline-block;
   font-size: 0.7rem;
@@ -918,6 +931,20 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
 }
 
 .form-row-labeled { align-items: flex-start; }
+
+/* The fun toggle (own row in the create form, own row above the edit
+   selectors) hugs the left side instead of stretching the button across
+   the full width. The .edit-selectors-prefixed selectors must outrank
+   ".edit-selectors .labeled-field { flex: 1 }" further below. */
+#fun-row, .edit-selectors .edit-fun-row { justify-content: flex-start; }
+#fun-row .labeled-field, .edit-selectors .edit-fun-row .labeled-field { flex: 0 0 auto; }
+/* ...and is 50% bigger than the other field-toggle buttons
+   (0.62rem/2px 6px/8px -> 0.93rem/3px 9px/12px). */
+#fun-row .field-toggle-btn, .edit-selectors .edit-fun-row .field-toggle-btn {
+  font-size: 0.93rem;
+  padding: 3px 9px;
+  border-radius: 12px;
+}
 
 .labeled-field {
   flex: 1;

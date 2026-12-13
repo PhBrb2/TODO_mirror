@@ -1,6 +1,6 @@
 import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
-import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, LIST_OPTIONS, REPEAT_OPTIONS, WEEKDAY_CHECKBOXES, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, isRepeatingRepeat, labeledField, readScheduleValues } from "./app-util.js";
+import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, WEEKDAY_CHECKBOXES, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, isRepeatingRepeat, labeledField, readScheduleValues } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 
 const W = AppUI.wheels;
@@ -332,16 +332,17 @@ function buildRuleSection({ label, rule, enabled = true, onKind = null, compact 
       sync();
     },
     getFixedMode: () => mode,
+    setEnabled,
   };
 }
 
 function updateCreateFormMode() {
-  if (!W.list || !W.diff || !W.repeat || !W.timeLimit) return;
-  const isNonTask = W.list.value === "fun" || W.list.value === "group";
-  W.diff.disabled = isNonTask;
+  if (!W.importance || !W.diff || !W.repeat || !W.timeLimit) return;
+  const isNonTask = AppUI.createFun === true; // fun tasks keep fixed rewards (no repeat/time limit), but difficulty stays editable
   W.repeat.disabled = isNonTask;
   W.timeLimit.disabled = isNonTask;
   const repeat = isNonTask ? "none" : W.repeat.value;
+  const prevRepeat = AppUI.lastRepeat;
   AppUI.els.scheduleContainer.innerHTML = "";
   AppUI.scheduleControls = buildScheduleControls(repeat, {}, false);
   if (!AppUI.deadlineToggleBtn) {
@@ -410,6 +411,7 @@ function updateCreateFormMode() {
     AppUI.els.dueAtField.classList.add("hidden");
   }
   AppUI.lastRepeat = repeat;
+  if (prevRepeat !== repeat && (repeat === "weekly" || repeat === "monthly")) resetCreateRuleDefaults();
   syncDueAtLabel();
   syncCreateWeeklyWheels();
 }
@@ -452,6 +454,15 @@ function syncDueAtLabel() {
   AppUI.els.dueAtLabel.textContent = ICONS.clock + " Time";
 }
 
+// Weekly/monthly default: only the deadline rule is selected; reset, ignore
+// and time limit are off. Re-applied whenever the repeat type changes.
+function resetCreateRuleDefaults() {
+  setCreateDeadlineEnabled(true);
+  if (AppUI.resetSection) AppUI.resetSection.setEnabled(false);
+  if (AppUI.ignoreSection) AppUI.ignoreSection.setEnabled(false);
+  if (W.timeLimit) W.timeLimit.setEnabled(false);
+}
+
 function setCreateDeadlineEnabled(on) {
   AppUI.createDeadlineEnabled = on;
   if (AppUI.deadlineToggleBtn) {
@@ -474,7 +485,7 @@ function initForm() {
     e.preventDefault();
     const title = AppUI.els.taskInput.value.trim();
     if (!title) return;
-    const isNonTask = W.list.value === "fun" || W.list.value === "group";
+    const isNonTask = AppUI.createFun === true;
     const repeat = isNonTask ? "none" : W.repeat.value;
     const values = AppUI.scheduleControls ? readScheduleValues(AppUI.scheduleControls.read) : {};
     if (AppUI.dueAtWheelsControls) {
@@ -483,10 +494,11 @@ function initForm() {
     }
     const taskId = Game.addTask(
       title,
-      isNonTask ? null : W.diff.value,
+      W.diff.value,
       repeat,
       values.deadline || "",
-      W.list.value,
+      Number(W.importance.value) || 0,
+      isNonTask,
       isNonTask ? 0 : W.timeLimit.read()
     );
     if (isRepeatingRepeat(repeat)) {

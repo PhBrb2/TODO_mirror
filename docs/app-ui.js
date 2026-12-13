@@ -1,6 +1,7 @@
 import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
 import { state } from "./game-state.js";
+import { hapticNotification } from "./native-bridge.js";
 
 const balanceAnim = new Map();
 
@@ -56,4 +57,27 @@ function vibrateForReward(reward) {
   navigator.vibrate(Math.min(VIBRATE_MAX_MS, VIBRATE_BASE_MS + Math.round(score)));
 }
 
-export { animateBalance, balanceAnim, displayNextToast, renderBalances, showToast, toastQueue, toastTimer, vibrateForReward };
+// Short one-shot vibration (e.g. fun toggle). Prefers the WebView's
+// navigator.vibrate (works in the Android app); falls back to the Capacitor
+// haptics plugin where the web vibration API is missing.
+function vibrateShort(ms = 60) {
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    navigator.vibrate(ms);
+    return;
+  }
+  hapticNotification("Success");
+}
+
+// Little party burst at a fun toggle button when it is switched on (shared by
+// the create form and the edit form).
+function funToggleCelebration(btn) {
+  if (window.Confetti && btn) {
+    Confetti.burstAt(Confetti.originOf(btn), 14, {
+      colors: ["#FF5F6D", "#FFC371", "#F9F871", "#7BED9F", "#70A1FF", "#E056FD"],
+      sizePx: 4, vyMin: -280, vyMax: -120, vx: 120, spin: 420, gravity: 700, lifetimeMs: 800,
+    });
+  }
+  vibrateShort(60);
+}
+
+export { animateBalance, balanceAnim, displayNextToast, funToggleCelebration, renderBalances, showToast, toastQueue, toastTimer, vibrateForReward, vibrateShort };

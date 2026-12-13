@@ -88,6 +88,21 @@ class TodoAssistantPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun openNotificationSettings(call: PluginCall) {
+        try {
+            val ctx = bridge?.context ?: return call.reject("no context")
+            val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("failed to open notification settings", e)
+        }
+    }
+
+    @PluginMethod
     fun mirrorState(call: PluginCall) {
         val ctx = bridge?.context
         if (ctx == null) {

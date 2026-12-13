@@ -1,10 +1,11 @@
-import { addTask, highlightTasks } from "./game-tasks.js";
+import { addTask, highlightTasks, sortHighlights } from "./game-tasks.js";
 import { exportState } from "./game-state.js";
+import { importanceColor } from "./game-constants.js";
 import { ICONS } from "./game-icons.js";
 
 function createTestTask() {
   const title = ICONS.testTube + " Assistant test task";
-  const taskId = addTask(title, "easy", "none", null, "todo", 0);
+  const taskId = addTask(title, "easy", "none", null, 3, false, 0);
   return { taskId, title };
 }
 
@@ -26,7 +27,7 @@ function mirrorStateToNative(stateJson) {
   if (!plugin) return;
   try {
     const widget = JSON.stringify(
-      highlightTasks().slice(0, WIDGET_MAX_ITEMS).map((t) => ({ title: t.title, difficulty: t.difficulty ?? null, list: t.list ?? null }))
+      sortHighlights(highlightTasks()).slice(0, WIDGET_MAX_ITEMS).map((t) => ({ title: t.title, difficulty: t.difficulty ?? null, fun: t.fun === true, importance: t.importance ?? null, impColor: importanceColor(t.importance ?? 3) }))
     );
     plugin.mirrorState({ state: stateJson, widget });
   } catch {

@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
 import android.util.TypedValue
@@ -76,6 +77,8 @@ class TodoWidgetProvider : AppWidgetProvider() {
         private val ROW_WRAP_IDS = intArrayOf(R.id.rowwrap0, R.id.rowwrap1, R.id.rowwrap2, R.id.rowwrap3, R.id.rowwrap4)
         private val ROW_IDS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4)
         private val STRIPE_IDS = intArrayOf(R.id.stripe0, R.id.stripe1, R.id.stripe2, R.id.stripe3, R.id.stripe4)
+        /** Importance (priority) stripes, drawn immediately left of the difficulty stripes. */
+        private val IMP_STRIPE_IDS = intArrayOf(R.id.impstripe0, R.id.impstripe1, R.id.impstripe2, R.id.impstripe3, R.id.impstripe4)
 
         /** The web app's 6 rainbow stops for fun tasks (.task.fun::after, top to bottom). */
         private val RAINBOW_COLORS = intArrayOf(
@@ -158,7 +161,16 @@ class TodoWidgetProvider : AppWidgetProvider() {
                 views.setTextViewTextSize(ROW_IDS[i], TypedValue.COMPLEX_UNIT_SP, BASE_TEXT_SP * scale)
                 views.setViewPadding(ROW_WRAP_IDS[i], 0, gapTopPx, 0, 0)
                 views.setViewPadding(ROW_IDS[i], padStartPx, padTopPx, padEndPx, padBottomPx)
-                if (obj.optString("list", "") == "fun") {
+                // Importance stripe (left of the difficulty stripe): tinted with the
+                // impColor hex from the payload (same scale as the web app's --imp-color).
+                val impHex = obj.optString("impColor", "")
+                val impColor = try {
+                    Color.parseColor(if (impHex.startsWith("#")) impHex else "#$impHex")
+                } catch (_: Exception) {
+                    0xFF8A86A3.toInt() // muted gray fallback
+                }
+                views.setInt(IMP_STRIPE_IDS[i], "setColorFilter", impColor)
+                if (obj.optBoolean("fun", false)) {
                     // Fun tasks get the 6-band rainbow stripe (like the web app's .task.fun
                     // gradient). The stripe is an ImageView with android:src, so swap the
                     // src via setImageViewBitmap; fitXY stretches the 1x6 bitmap into bands.

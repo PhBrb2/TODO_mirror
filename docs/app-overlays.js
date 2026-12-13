@@ -4,7 +4,7 @@ import { renderBalances } from "./app-ui.js";
 import { showToast } from "./app-ui.js";
 import { render } from "./app-list.js";
 import { buildSelect } from "./app-util.js";
-import { exportBackupFile } from "./native-bridge.js";
+import { exportBackupFile, isNative, notificationPermissionStatus, openNotificationSettings } from "./native-bridge.js";
 import { ICONS } from "./game-icons.js";
 
 const ACHIEVEMENT_STAT_KEYS = {
@@ -429,7 +429,24 @@ function initOverlays() {
     if (e.target === els.shopOverlay) closeShop();
   });
 
-  const openSettings = () => els.settingsOverlay.classList.remove("hidden");
+  // Show a hint linking to the system notification settings when permission is not granted.
+  async function syncNotifSettingsLink() {
+    if (!els.notifSettingsLink) return;
+    if (!isNative()) {
+      els.notifSettingsLink.classList.add("hidden");
+      return;
+    }
+    const status = await notificationPermissionStatus();
+    els.notifSettingsLink.classList.toggle("hidden", status === "granted");
+  }
+  els.notifSettingsLink?.addEventListener("click", () => {
+    openNotificationSettings();
+  });
+
+  const openSettings = () => {
+    els.settingsOverlay.classList.remove("hidden");
+    syncNotifSettingsLink();
+  };
   els.weekReviewBtn.addEventListener("click", openWeekReview);
   els.weekReviewClose.addEventListener("click", closeWeekReview);
   for (const ev of ["wheel", "touchstart", "pointerdown"]) {
