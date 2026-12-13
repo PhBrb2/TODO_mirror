@@ -247,6 +247,13 @@ function sortHighlightTasks(tasks) {
 
 // Lists outside the Highlight tab: pinned first, then A-Z within each group -
 // open, open but ignored, done repeating, done one-off.
+// First actual letter of a title, ignoring leading emojis/symbols/whitespace
+// ("🧪 Test" -> "T", "  Apple" -> "A"); "" when the title has no letter.
+function firstLetterKey(title) {
+  const m = /\p{L}/u.exec(title || "");
+  return m ? m[0].toUpperCase() : "";
+}
+
 function sortTasks(tasks) {
   const now = Date.now();
   const bucket = (t) => {
@@ -257,7 +264,8 @@ function sortTasks(tasks) {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     const byBucket = bucket(a) - bucket(b);
     if (byBucket !== 0) return byBucket;
-    const byTitle = a.title.localeCompare(b.title);
+    // Alphabetical by first letter (emojis/whitespace ignored), full title as tiebreak.
+    const byTitle = firstLetterKey(a.title).localeCompare(firstLetterKey(b.title)) || a.title.localeCompare(b.title);
     if (byTitle !== 0) return byTitle;
     if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
     return a.id - b.id;

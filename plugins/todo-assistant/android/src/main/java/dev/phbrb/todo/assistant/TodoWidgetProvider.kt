@@ -5,7 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
+import kotlin.math.roundToInt
 import android.view.View
 import android.widget.RemoteViews
 import kotlinx.coroutines.flow.first
@@ -38,11 +42,58 @@ class TodoWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        try {
+            updateWidget(context, appWidgetManager, appWidgetId)
+        } catch (e: Exception) {
+            Log.e("TodoWidgetProvider", "update on resize failed for $appWidgetId", e)
+        }
+    }
+
     companion object {
         private const val MAX_ROWS = 5
+        private const val BASE_TEXT_SP = 13f
+
+        /** Widget height in launcher cells from the options bundle (cells*70-30 dp). */
+        private fun widgetCells(appWidgetManager: AppWidgetManager, appWidgetId: Int): Int {
+            return try {
+                val h = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                    ?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+                ((h + 30) / 70f).roundToInt().coerceAtLeast(1)
+            } catch (_: Exception) {
+                2
+            }
+        }
+
+        /** Font scale per widget height: 1x1 -> 0.9, 2x2 -> 1.1, 3x3 -> 1.3, 4x4+ -> 1.5. */
+        private fun scaleForCells(cells: Int): Float = when (cells) {
+            1 -> 0.9f
+            2 -> 1.1f
+            3 -> 1.3f
+            else -> 1.5f
+        }
         private val ROW_WRAP_IDS = intArrayOf(R.id.rowwrap0, R.id.rowwrap1, R.id.rowwrap2, R.id.rowwrap3, R.id.rowwrap4)
         private val ROW_IDS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4)
         private val STRIPE_IDS = intArrayOf(R.id.stripe0, R.id.stripe1, R.id.stripe2, R.id.stripe3, R.id.stripe4)
+
+        /** The web app's 6 rainbow stops for fun tasks (.task.fun::after, top to bottom). */
+        private val RAINBOW_COLORS = intArrayOf(
+            0xFFFF5F6D.toInt(), 0xFFFFC371.toInt(), 0xFFF9F871.toInt(),
+            0xFF7BED9F.toInt(), 0xFF70A1FF.toInt(), 0xFFE056FD.toInt()
+        )
+
+        /** 1x6 vertical rainbow bitmap; the stripe ImageView's fitXY stretches it into 6 bands. */
+        @Volatile
+        private var rainbowStripe: Bitmap? = null
+
+        private fun rainbowStripeBitmap(): Bitmap {
+            rainbowStripe?.let { return it }
+            val bmp = Bitmap.createBitmap(1, RAINBOW_COLORS.size, Bitmap.Config.ARGB_8888)
+            for (i in RAINBOW_COLORS.indices) bmp.setPixel(0, i, RAINBOW_COLORS[i])
+            rainbowStripe = bmp
+            return bmp
+        }
 
         /** Difficulty stripe colors matching the web app's --diff-color values. */
         private fun difficultyColor(difficulty: String): Int = when (difficulty) {
@@ -87,11 +138,34 @@ class TodoWidgetProvider : AppWidgetProvider() {
             } catch (_: Exception) {
                 JSONArray()
             }
+            val cells = widgetCells(appWidgetManager, appWidgetId)
+            val scale = scaleForCells(cells)
+            // Small widgets (2x2 and below): short title so it does not wrap.
+            views.setTextViewText(R.id.widget_title, if (cells <= 2) "TODO" else context.getString(R.string.todo_widget_title))
+            views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, BASE_TEXT_SP * scale)
+            // Spacing adapts to widget size: 3x3+ gets a slightly larger gap between
+            // cards; 2x2 and below gets slightly less padding inside the card.
+            val dm = context.resources.displayMetrics
+            val gapTopPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, if (cells >= 3) 4f else 2f, dm).toInt()
+            val padTopPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, if (cells <= 2) 3f else 5f, dm).toInt()
+            val padBottomPx = padTopPx
+            val padStartPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10f, dm).toInt()
+            val padEndPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16f, dm).toInt()
             var shown = 0
             for (i in 0 until minOf(items.length(), MAX_ROWS)) {
                 val obj = items.optJSONObject(i) ?: continue
                 views.setTextViewText(ROW_IDS[i], obj.optString("title", ""))
-                views.setInt(STRIPE_IDS[i], "setColorFilter", difficultyColor(obj.optString("difficulty", "")))
+                views.setTextViewTextSize(ROW_IDS[i], TypedValue.COMPLEX_UNIT_SP, BASE_TEXT_SP * scale)
+                views.setViewPadding(ROW_WRAP_IDS[i], 0, gapTopPx, 0, 0)
+                views.setViewPadding(ROW_IDS[i], padStartPx, padTopPx, padEndPx, padBottomPx)
+                if (obj.optString("list", "") == "fun") {
+                    // Fun tasks get the 6-band rainbow stripe (like the web app's .task.fun
+                    // gradient). The stripe is an ImageView with android:src, so swap the
+                    // src via setImageViewBitmap; fitXY stretches the 1x6 bitmap into bands.
+                    views.setImageViewBitmap(STRIPE_IDS[i], rainbowStripeBitmap())
+                } else {
+                    views.setInt(STRIPE_IDS[i], "setColorFilter", difficultyColor(obj.optString("difficulty", "")))
+                }
                 views.setViewVisibility(ROW_WRAP_IDS[i], View.VISIBLE)
                 shown++
             }

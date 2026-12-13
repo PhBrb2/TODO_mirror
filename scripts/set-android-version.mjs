@@ -25,10 +25,39 @@ if (!gradleProps.includes(kspProp)) {
 
 const gradlePath = path.join(root, "android", "app", "build.gradle");
 const gradle = await readFile(gradlePath, "utf8");
-const updated = gradle
+let updated = gradle
   .replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`)
   .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
-if (updated === gradle) throw new Error(`versionName/versionCode not found in ${gradlePath}`);
+if (!/versionName\s+"/.test(gradle) || !/versionCode\s+\d+/.test(gradle)) {
+  throw new Error(`versionName/versionCode not found in ${gradlePath}`);
+}
+
+// CI signing: the Android workflow materializes the shared keystore into
+// android/app/ci-signing.jks and exports TODO_KEYSTORE_* env vars. android/ is
+// generated (gitignored), so the signingConfig cannot be committed directly -
+// inject it into the generated build.gradle here, so every CI APK is signed
+// with the same key and installs as an in-place update over previous builds.
+if (process.env.TODO_KEYSTORE_PATH && !updated.includes("signingConfigs.ci")) {
+  updated += `
+// Injected by scripts/set-android-version.mjs: shared CI keystore from secrets.
+android {
+    signingConfigs {
+        ci {
+            storeFile file(System.getenv("TODO_KEYSTORE_PATH"))
+            storePassword System.getenv("TODO_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("TODO_KEY_ALIAS") ?: "todo"
+            keyPassword System.getenv("TODO_KEY_PASSWORD") ?: System.getenv("TODO_KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.ci
+        }
+    }
+}
+`;
+  console.log("CI signingConfig injected from TODO_KEYSTORE_* env");
+}
 await writeFile(gradlePath, updated);
 
 console.log(`Android versionName=${versionName} versionCode=${versionCode}, gradle.properties patched`);
