@@ -1,4 +1,4 @@
-import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, TASK_LISTS, WEEKLY_GOAL_REWARD } from "./game-constants.js";
+import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, WEEKLY_GOAL_REWARD } from "./game-constants.js";
 import { normalizeRule } from "./game-rules.js";
 import { applyFirstTaskBonus, maybeStartBoost } from "./game-progression.js";
 import { achievementProgressFromCompletion, announceAchievements, announceLevelUp, awardSubtask, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestones, grantXpAndCoins, reachedGoalCount, reachedWeeklyGoalCount, trackAchievement, trackDailyGoal, updateStreak } from "./game-rewards.js";
@@ -36,6 +36,8 @@ function highlightRating(task, now) {
 
 function highlightTasks() {
   const now = Date.now();
+  // Groups themselves are not tasks (state.groups), so they never appear here;
+  // tasks that belong to a group ARE highlight-eligible.
   const candidates = state.tasks
     .filter((t) => !t.done)
     .map((t) => ({ task: t, score: highlightRating(t, now), ignored: isIgnored(t, now) }))
@@ -83,14 +85,12 @@ function sortHighlights(tasks, now = Date.now()) {
 }
 
 function addTask(title, difficulty, repeat, deadlineInput, importance = 3, fun = false, timeLimit = 0) {
-  const taskList = "todo";
   const isFun = fun === true;
   const isNonTask = isFun; // fun keeps the old fixed-reward, no-goal-counting behaviour
   const isBonus = !isNonTask && Math.random() < BONUS_TASK_RATE;
   const task = {
     id: state.nextId++,
     title,
-    list: taskList,
     importance: Math.min(10, Math.max(0, Math.round(Number(importance) || 0))),
     fun: isFun,
     difficulty: difficulty || null, // fun tasks may carry a difficulty (fixed reward stays)
@@ -200,19 +200,14 @@ function chainIn(siblings, item, targetId, linkEmoji) {
   if (item.fun || target.fun) {
     return { ok: false, reason: "fun not chainable" };
   }
-  if (item.list !== target.list) {
-    return { ok: false, reason: "different lists" };
+  if ((item.groupId || 0) !== (target.groupId || 0)) {
+    return { ok: false, reason: "different groups" };
   }
   if (target.chainedAfter === item.id) return { ok: false, reason: "would swap" };
   if (chainWouldCycleIn(siblings, item, target)) return { ok: false, reason: "cycle" };
   // Re-chaining only moves the item itself; tasks chained after it stay
   // attached to it instead of being re-linked to the new target.
   item.chainedAfter = target.id;
-  const headList = chainHead(siblings, item).list;
-  for (const other of siblings) {
-    if (other.fun) continue;
-    if (chainHead(siblings, other) === chainHead(siblings, item)) other.list = headList;
-  }
   saveState();
   emitRender();
   emitToast(`${linkEmoji} "${item.title}" is now chained after "${target.title}"`);
@@ -347,12 +342,56 @@ function enableTask(task) {
   emitRender();
 }
 
+// Groups are a first-class collection (state.groups), not tasks; they show up
+// as tabs in the tab row.
+function createGroup(title) {
+  const group = { id: state.nextId++, title: title || "New group", createdAt: Date.now() };
+  state.groups.push(group);
+  saveState();
+  emitRender();
+  return group.id;
+}
+
+// Chain links never cross group boundaries: moving a task (in or out of a
+// group) unlinks it and anything chained to it.
+function unlinkTaskChains(task) {
+  task.chainedAfter = 0;
+  for (const other of state.tasks) {
+    if (other.chainedAfter === task.id) other.chainedAfter = 0;
+  }
+}
+
 function moveTaskIntoGroup(taskId, groupId) {
   const task = state.tasks.find((t) => t.id === taskId);
-  const group = state.tasks.find((t) => t.id === groupId);
-  if (!task || !group || group.list !== "group") return;
-  if (task.list === "group" || task.id === groupId || task.groupId === groupId) return;
+  const group = state.groups.find((g) => g.id === groupId);
+  if (!task || !group || task.groupId === groupId) return;
+  unlinkTaskChains(task);
   task.groupId = groupId;
+  saveState();
+  emitRender();
+}
+
+// Drop on the Todo tab: move the task out of its group.
+function removeTaskFromGroup(taskId) {
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task || !task.groupId) return;
+  unlinkTaskChains(task);
+  task.groupId = null;
+  saveState();
+  emitRender();
+}
+
+// Delete a group. With deleteMembers its tasks are removed too; otherwise
+// they are ungrouped (groupId = null).
+function deleteGroup(groupId, deleteMembers = false) {
+  if (!state.groups.some((g) => g.id === groupId)) return;
+  state.groups = state.groups.filter((g) => g.id !== groupId);
+  const memberIds = new Set(state.tasks.filter((t) => t.groupId === groupId).map((t) => t.id));
+  for (const t of state.tasks) {
+    if (memberIds.has(t.chainedAfter)) t.chainedAfter = 0;
+    if (t.groupId === groupId && !deleteMembers) t.groupId = null;
+  }
+  if (deleteMembers) state.tasks = state.tasks.filter((t) => !memberIds.has(t.id));
   saveState();
   emitRender();
 }
@@ -469,7 +508,6 @@ function logCompletion(task, reward) {
   const at = task.completedAt || Date.now();
   state.completionLog.push({
     title: task.title,
-    list: task.list || "todo",
     difficulty: task.difficulty ?? null,
     coins: reward && reward.coins ? reward.coins : 0,
     gems: reward && reward.gems ? reward.gems : 0,
@@ -598,18 +636,13 @@ function uncompleteTask(task, cascadeSubtasks = true) {
   emitRender();
 }
 
-function deleteTask(id, opts = {}) {
+function deleteTask(id) {
   const deleted = state.tasks.find((t) => t.id === id);
-  if (deleted && deleted.backupReminder) state.backupReminderSnoozedAt = Date.now();
-  const isGroup = Boolean(deleted && deleted.list === "group");
-  const deleteMembers = isGroup && opts.deleteMembers === true;
+  if (!deleted) return;
+  if (deleted.backupReminder) state.backupReminderSnoozedAt = Date.now();
   const removedIds = new Set([id]);
-  if (deleteMembers) {
-    for (const t of state.tasks) if (t.groupId === id) removedIds.add(t.id);
-  }
   for (const other of state.tasks) {
     if (removedIds.has(other.chainedAfter)) other.chainedAfter = 0;
-    if (isGroup && !deleteMembers && other.groupId === id) other.groupId = null;
   }
   state.tasks = state.tasks.filter((t) => !removedIds.has(t.id));
   saveState();
@@ -651,10 +684,10 @@ function ensureBackupReminder(now = Date.now()) {
   if (now - lastExport < BACKUP_REMINDER_MS) return false;
   if (state.backupReminderSnoozedAt > 0 && now - state.backupReminderSnoozedAt < BACKUP_REMINDER_MS) return false;
   const exists = state.tasks.some(
-    (t) => !t.done && t.list !== "group" && normalizeTaskTitle(t.title) === BACKUP_TASK_TITLE
+    (t) => !t.done && normalizeTaskTitle(t.title) === BACKUP_TASK_TITLE
   );
   if (exists) return false;
-  const id = addTask(BACKUP_TASK_TITLE, "easy", "none", null, "todo");
+  const id = addTask(BACKUP_TASK_TITLE, "easy", "none", null, 3, false, 0);
   const task = state.tasks.find((t) => t.id === id);
   if (task) {
     task.backupReminder = true;
@@ -670,7 +703,7 @@ function purgeOldCompletedTasks() {
   if (days <= 0) return;
   const cutoff = Date.now() - days * 86400000;
   const removed = state.tasks.filter(
-    (t) => t.done && t.completedAt && t.repeat === "none" && !t.fun && t.list !== "group" && t.completedAt <= cutoff
+    (t) => t.done && t.completedAt && t.repeat === "none" && !t.fun && t.completedAt <= cutoff
   );
   if (!removed.length) return;
   const removedIds = new Set(removed.map((t) => t.id));
@@ -708,15 +741,6 @@ const EDIT_UPDATERS = {
   },
   fun(task, v) {
     task.fun = v === true;
-  },
-  list(task, v) {
-    if (!TASK_LISTS.includes(v) || v === task.list) return;
-    task.list = v;
-    task.chainedAfter = null;
-    for (const st of task.subtasks) st.chainedAfter = null;
-    for (const other of state.tasks) {
-      if (other.chainedAfter === task.id) other.chainedAfter = null;
-    }
   },
   difficulty(task, v) {
     if (v in COIN_REWARD && task.subtasks.length === 0) task.difficulty = v;
@@ -796,4 +820,4 @@ function editTask(id, updates) {
   emitRender();
 }
 
-export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightTasks, sortHighlights, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };
+export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, createGroup, deleteGroup, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightTasks, sortHighlights, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };

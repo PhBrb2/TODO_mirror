@@ -366,18 +366,18 @@ function syncEditDueAtLabel(scheduleArea) {
 }
 
 function updateEditWheelsEnabled(task, edit) {
-  const isFun = edit.funOn || task.list === "group";
+  const isFun = edit.funOn;
   edit.diff.disabled = task.subtasks.length > 0; // chains derive difficulty from their subtasks; fun tasks may set it
   edit.rep.disabled = isFun;
   edit.diff.el.title = task.subtasks.length > 0
     ? "Difficulty is derived from the most difficult sub-task"
     : "";
-  edit.rep.el.title = isFun ? (task.list === "group" ? "Groups never repeat" : "Fun tasks never repeat") : "";
+  edit.rep.el.title = isFun ? "Fun tasks never repeat" : "";
 }
 
 function saveEditRow(task, edit) {
   const { rep, diff, timeLimit, scheduleArea } = edit;
-  const isFun = edit.funOn || task.list === "group";
+  const isFun = edit.funOn;
   const repeat = isFun ? "none" : rep.value;
   const updates = {
     title: edit.titleInput.value,
@@ -427,20 +427,6 @@ function saveEditRow(task, edit) {
 function openEditRow(task) {
   clearEditing();
   E.taskId = task.id;
-
-  if (task.list === "group") {
-    // Groups only get the name edit; a group always stays a group.
-    E.pending = {
-      kind: "task",
-      controls: [],
-      onSave: (title) => {
-        clearEditing();
-        Game.editTask(task.id, { title });
-      },
-    };
-    render();
-    return;
-  }
 
   const edit = {
     importance: createWheel(IMPORTANCE_OPTIONS, String(task.importance ?? 3), "Importance", null, true),

@@ -275,22 +275,6 @@ body.actions-hidden .subtask-add { display: none; }
 .task-title { font-weight: 600; overflow-wrap: break-word; }
 .task-meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
 
-.task.group { background: #efedfd; align-items: flex-start; }
-.task.group > .task-body { padding-top: 2px; }
-.group-children {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  margin-right: -6px; /* extend slightly further right into the card padding */
-}
-
-/* Edit mode: the group's action icons sit at the top right, above the
-   children, so the children span the full card width. */
-body:not(.actions-hidden) .task.group { flex-wrap: wrap; }
-body:not(.actions-hidden) .task.group > .task-body { flex: 1 1 100%; min-width: 0; }
-body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top: 9px; right: 12px; flex-direction: row; }
-
 .task::after {
   content: "";
   position: absolute;
@@ -497,14 +481,19 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
   border: none;
   border-radius: 0;
   background: rgba(0, 0, 0, 0.08);
-  overflow: hidden;
+  /* visible, not hidden: the golden glow must not be clipped, otherwise the
+     3px bar looks much darker than the (taller) golden goal bars */
+  overflow: visible;
   pointer-events: none;
 }
 
 #boost-bar-fill {
   height: 100%;
   width: 100%;
-  background: linear-gradient(90deg, #f2a900, #e08e00);
+  /* clean bright gold (the amber #f2a900 mid-stop read as dirty on a 3px
+     bar); still a bit below the goal-1 bars' deep #ffd700 */
+  background: linear-gradient(90deg, #ffe082, #ffd54f 60%, #fff59d);
+  box-shadow: 0 0 5px 1px rgba(255, 213, 79, 0.55);
   transition: width 1s linear;
 }
 
@@ -870,6 +859,15 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
 }
 
 .confirm-message { margin: 0 0 14px; font-size: 0.9rem; }
+.confirm-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+  border: 1px solid #ddd8f0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
 
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
@@ -1401,18 +1399,41 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
   display: flex;
   gap: 6px;
   margin: 0 -4px 8px;
+  align-items: center;
+}
+
+/* The tab buttons scroll horizontally inside a block scroller with a
+   max-content inner row; the + and edit (pencil) buttons stay fixed outside
+   the scroll area. */
+.task-tabs-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+.task-tabs-scroll::-webkit-scrollbar { display: none; }
+.task-tabs-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
 }
 
 .task-tabs button {
-  flex: 1;
+  flex: 0 0 auto;
   border: 1px solid #ddd8f0;
   border-radius: 10px;
   background: #fff;
-  padding: 6px 4px;
+  padding: 6px 10px;
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--muted);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .task-tabs button.active {
@@ -1420,6 +1441,26 @@ body:not(.actions-hidden) .task.group > .task-actions { position: absolute; top:
   border-color: var(--accent);
   color: #fff;
 }
+
+/* Group tabs: name truncates, and in edit mode each shows a small delete x. */
+.tab-group { display: inline-flex; flex: 0 0 auto; align-items: stretch; }
+.tab-group > [data-tab] { max-width: 110px; overflow: hidden; text-overflow: ellipsis; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tab-group .group-del {
+  display: none;
+  border: 1px solid #ddd8f0;
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+  background: #fff;
+  color: var(--muted);
+  padding: 6px 7px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+body:not(.actions-hidden) .tab-group .group-del { display: inline-block; }
+
+#add-group-btn { flex: 0 0 auto; font-size: 1rem; line-height: 1; padding: 6px 12px; }
+#add-group-btn.drop-target, .task-tabs-row button.drop-target { outline: 2px solid var(--accent); }
 
 .achievement {
   display: flex;

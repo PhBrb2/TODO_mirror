@@ -27,6 +27,8 @@
   function showDialog(message, buttons) {
     return new Promise((resolve) => {
       const el = ensureOverlay();
+      const leftoverInput = el.querySelector(".confirm-input");
+      if (leftoverInput) leftoverInput.style.display = "none";
       el.querySelector(".confirm-message").textContent = message;
       const actions = el.querySelector(".confirm-actions");
       actions.innerHTML = "";
@@ -81,5 +83,64 @@
     })));
   }
 
-  window.ConfirmDialog = { confirm: confirmDialog, choices: choicesDialog };
+  // Text-input dialog: resolves to the entered string, or null on cancel /
+  // overlay click / Escape. Enter (in the input) = OK.
+  // Needed because window.prompt() is not implemented in the Android WebView.
+  function promptDialog(message, defaultValue = "") {
+    return new Promise((resolve) => {
+      const el = ensureOverlay();
+      const panel = el.querySelector(".confirm-panel");
+      const msg = el.querySelector(".confirm-message");
+      msg.textContent = message;
+      const actions = el.querySelector(".confirm-actions");
+      actions.innerHTML = "";
+      let input = panel.querySelector(".confirm-input");
+      if (!input) {
+        input = document.createElement("input");
+        input.type = "text";
+        input.className = "confirm-input";
+        input.maxLength = 80;
+        panel.insertBefore(input, actions);
+      }
+      input.value = defaultValue;
+      input.style.display = "";
+      const buttons = [
+        { label: "Cancel", value: null, className: "confirm-cancel" },
+        { label: "OK", value: "ok", className: "confirm-ok", focus: true },
+      ];
+      const btns = buttons.map((b) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = b.className;
+        btn.textContent = b.label;
+        actions.appendChild(btn);
+        return btn;
+      });
+      let settled = false;
+      const done = (result) => {
+        if (settled) return;
+        settled = true;
+        el.classList.add("hidden");
+        input.style.display = "none";
+        el.removeEventListener("click", onOverlay);
+        btns.forEach((b, i) => b.removeEventListener("click", handlers[i]));
+        input.removeEventListener("keydown", onInputKey);
+        document.removeEventListener("keydown", onKey);
+        resolve(result);
+      };
+      const handlers = buttons.map((b, i) => () => done(b.value === "ok" ? input.value : null));
+      const onOverlay = (ev) => { if (ev.target === el) done(null); };
+      const onKey = (ev) => { if (ev.key === "Escape") done(null); };
+      const onInputKey = (ev) => { if (ev.key === "Enter") { ev.stopPropagation(); done(input.value); } };
+      el.addEventListener("click", onOverlay);
+      btns.forEach((b, i) => b.addEventListener("click", handlers[i]));
+      input.addEventListener("keydown", onInputKey);
+      document.addEventListener("keydown", onKey);
+      el.classList.remove("hidden");
+      input.focus();
+      input.select();
+    });
+  }
+
+  window.ConfirmDialog = { confirm: confirmDialog, choices: choicesDialog, prompt: promptDialog };
 })();

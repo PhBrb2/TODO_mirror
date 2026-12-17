@@ -1,18 +1,18 @@
 import { initForm, updateCreateFormMode } from "./app-form.js";
-import { render, spawnBoostSparkle, spawnGoalSparkles, updateLiveClocks } from "./app-list.js";
+import { deleteGroupWithConfirm, render, spawnBoostSparkle, spawnGoalSparkles, updateLiveClocks } from "./app-list.js";
 import { promptDifficultyRating } from "./app-edit.js";
 import { funToggleCelebration, showToast } from "./app-ui.js";
 import { initOverlays, openWeekReview } from "./app-overlays.js";
 import { initInfoOverlay } from "./app-info.js";
 import { initActionsToggle, initUiSheet, setGlobalEditMode } from "./app-sheet.js";
 import { AppUI } from "./app-state.js";
-import { DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, createFieldToggle, createTimeLimitField, mountWheel } from "./app-util.js";
+import { DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, createFieldToggle, createTimeLimitField, mountWheel, promptGroupName } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 import { DAILY_GOALS, VERSION } from "./game-constants.js";
 import { rolloverCheckpoints } from "./game-progression.js";
 import { reachedGoalCount } from "./game-rewards.js";
 import { checkRecurringTasks } from "./game-schedule.js";
-import { ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks } from "./game-tasks.js";
+import { createGroup, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks } from "./game-tasks.js";
 import { loadState, resetState, saveState, state, ui } from "./game-state.js";
 import { hydrateIcons } from "./game-icons.js";
 import { ensureNotificationPermission, syncDailyReminder } from "./native-bridge.js";
@@ -48,13 +48,28 @@ AppUI.els.resetBtn.addEventListener("click", () => {
   render();
 });
 
-AppUI.els.tabsEl.addEventListener("click", (e) => {
+AppUI.els.tabsEl.addEventListener("click", async (e) => {
+  // Delete x on a group tab (visible in edit mode).
+  const del = e.target.closest("[data-del-group]");
+  if (del) {
+    const g = state.groups.find((t) => t.id === Number(del.dataset.delGroup));
+    if (g) deleteGroupWithConfirm(g);
+    return;
+  }
   const btn = e.target.closest("button[data-tab]");
   if (!btn) return;
-  AppUI.activeTab = btn.dataset.tab;
-  for (const b of AppUI.els.tabsEl.querySelectorAll("button")) {
-    b.classList.toggle("active", b === btn);
+  const tab = btn.dataset.tab;
+  if (tab === "add-group") {
+    // "+" clicked (no drag): create an empty group with a new name.
+    const name = await promptGroupName();
+    if (name === null) return;
+    const gid = createGroup(name);
+    AppUI.activeTab = "group:" + gid;
+    setGlobalEditMode(false);
+    render();
+    return;
   }
+  AppUI.activeTab = tab;
   setGlobalEditMode(false);
   render();
 });

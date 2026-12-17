@@ -52,9 +52,16 @@
 
       <main>
         <div class="task-tabs" id="task-tabs">
-          <button type="button" data-tab="highlight" class="active">Highlight</button>
-          <button type="button" data-tab="todo">Todo</button>
-          <button type="button" data-tab="fun">Fun</button>
+          <div class="task-tabs-scroll" id="task-tabs-scroll">
+            <div class="task-tabs-row" id="task-tabs-row">
+              <button type="button" data-tab="highlight" class="active">Highlight</button>
+              <button type="button" data-tab="todo">Todo</button>
+              <button type="button" data-tab="fun">Fun</button>
+              <!-- group tabs are appended here by renderTabs() -->
+            </div>
+          </div>
+          <!-- + and the edit (pencil) button stay fixed outside the scroll area -->
+          <button type="button" id="add-group-btn" data-tab="add-group" aria-label="New group" title="New group - drag a task here to start one; drag onto a group tab to move it there, onto Todo to ungroup">+</button>
           <button id="toggle-actions-btn" type="button" aria-label="Show edit and delete buttons" aria-pressed="false"><span data-icon="pencil"></span></button>
         </div>
         <ul id="task-list"></ul>
