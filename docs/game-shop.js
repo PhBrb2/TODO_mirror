@@ -1,4 +1,5 @@
-import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, ICE_AGE_OPTIONS, ITEM_ROTATIONS, ITEM_TYPES, PLACEMENT_VERSION, SHOP_ITEMS, STREAK_FREEZE_GEM_COST } from "./game-constants.js";
+import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, ICE_AGE_OPTIONS, SHOP_ITEMS, STREAK_FREEZE_GEM_COST } from "./game-constants.js";
+import { ITEMS } from "./room-layout.js";
 import { levelFromXp } from "./game-progression.js";
 import { announceAchievements, earnChest, trackAchievement } from "./game-rewards.js";
 import { emitRender, emitToast, itemIsOwned, normalizePlaced, saveState, state } from "./game-state.js";
@@ -58,56 +59,23 @@ function itemPlacement(itemId) {
   return state.placedItems.find((p) => p.itemId === itemId) || null;
 }
 
-function cellTakenBy(cellIndex) {
-  return state.placedItems.find(
-    (p) => ITEM_TYPES[p.itemId] === "slab" && p.cellIndex === cellIndex
-  ) || null;
-}
-
 function defaultPlaceItem(id) {
   if (itemPlacement(id)) return;
-  const cell = ITEM_TYPES[id] === "slab" ? firstFreeCell() : 0;
-  state.placedItems.push(normalizePlaced(id, cell, 0));
+  state.placedItems.push(normalizePlaced(id, null));
 }
 
-function firstFreeCell() {
-  let cell = 0;
-  while (cellTakenBy(cell)) cell++;
-  return cell;
-}
-
-function placeItem(itemId, cellIndex) {
-  const placement = itemPlacement(itemId);
-  if (!placement) return { ok: false, reason: "not owned" };
-  if (!Number.isInteger(cellIndex) || cellIndex < 0) return { ok: false, reason: "cell" };
-  if (ITEM_TYPES[itemId] === "slab" && cellTakenBy(cellIndex)) {
-    return { ok: false, reason: "occupied" };
-  }
-  const previousCell = placement.cellIndex;
-  placement.cellIndex = cellIndex;
-  placement.placementVersion = PLACEMENT_VERSION;
-  const moved = cellIndex !== previousCell;
-  saveState();
-  if (moved) {
-    announceAchievements(trackAchievement({
-      itemMoves: state.achievements.stats.itemMoves + 1,
-    }));
-    saveState();
-  }
-  return { ok: true };
-}
-
-function rotateItem(itemId) {
-  const placement = itemPlacement(itemId);
-  if (!placement) return { ok: false, reason: "not owned" };
-  placement.rotation = (placement.rotation + 1) % ITEM_ROTATIONS;
-  placement.placementVersion = PLACEMENT_VERSION;
-  saveState();
-  announceAchievements(trackAchievement({
-    itemMoves: state.achievements.stats.itemMoves + 1,
-  }));
+// The player moved or turned `itemId`. `layout` holds the current spot of every
+// item in the room, so that all of them stay where the player sees them.
+function moveRoomItem(itemId, layout) {
+  if (!itemPlacement(itemId)) return { ok: false, reason: "not owned" };
+  state.placedItems = state.placedItems.map((p) => {
+    const spot = layout[p.itemId];
+    if (!spot || (!p.spot && p.itemId !== itemId && ITEMS[p.itemId].spots.includes(spot))) return p;
+    return normalizePlaced(p.itemId, spot);
+  });
+  announceAchievements(trackAchievement({ itemMoves: state.achievements.stats.itemMoves + 1 }));
   saveState();
   return { ok: true };
 }
 
-export { buyIceAge, buyStreakFreeze, cellTakenBy, defaultPlaceItem, firstFreeCell, itemIsUnlockable, itemPlacement, placeItem, purchaseItem, rotateItem, shopItemById };
+export { buyIceAge, buyStreakFreeze, defaultPlaceItem, itemIsUnlockable, itemPlacement, moveRoomItem, purchaseItem, shopItemById };

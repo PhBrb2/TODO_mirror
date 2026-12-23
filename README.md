@@ -6,6 +6,14 @@
 
 The app is a static site in `docs/`, deployed to GitHub Pages by `.github/workflows/pages.yml` on every push that touches `docs/`. No build step.
 
+## Reward room
+
+The 3D room is built entirely in code, without model or texture downloads. Each item is merged into one vertex-coloured mesh, and `docs/room-lighting.js` lights the scene with a dome of 25 small shadow maps that are only redrawn when something moves.
+
+To add an item: list it in `SHOP_ITEMS` (`docs/game-constants.js`), describe its size and favourite places in `docs/room-layout.js`, and model it in `docs/room-models.js` or `docs/room-models-cozy.js`. Moving parts go into `docs/room-animations.js`.
+
+Tap an item to select it, tap it again to turn it, drag it to move it. Drag anywhere else to pan, pinch to zoom, double-tap the background to reset the view.
+
 ## Android app (Capacitor)
 
 The same `docs/` directory is wrapped as an Android app with [Capacitor](https://capacitorjs.com/). The web app stays the single source of truth; the Android project in `android/` is generated, not committed.
@@ -42,4 +50,4 @@ The GitHub Pages site is also installable as a PWA: open it in Chrome on Android
 
 ## Credits
 
-- Room decoration models in `docs/models/sooahs/` (and the shared day-bake atlases in `docs/models/textures/`) were extracted from [sooahs-room-folio](https://github.com/andrewwoan/sooahs-room-folio) (MIT License).
+- Models for the asset viewer in `docs/models/sooahs/` (and the shared day-bake atlases in `docs/models/textures/`) were extracted from [sooahs-room-folio](https://github.com/andrewwoan/sooahs-room-folio) (MIT License).

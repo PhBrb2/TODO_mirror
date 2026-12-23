@@ -271,6 +271,12 @@ body.actions-hidden .subtask-add { display: none; }
   margin: 0;
 }
 
+.task.bonus > input[type="checkbox"],
+.task.bonus > .task-check-wrap > input[type="checkbox"] {
+  outline: 2px solid #f2a900;
+  outline-offset: 2px;
+}
+
 .task-body { flex: 1; min-width: 0; }
 .task-title { font-weight: 600; overflow-wrap: break-word; }
 .task-meta { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
@@ -531,7 +537,17 @@ body.actions-hidden .subtask-add { display: none; }
 
 .settings-backup button:active { background: var(--bg); }
 
-.task-actions { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+.task-actions { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; margin-left: 24px; }
+.task-edit-group { position: relative; display: flex; align-items: center; justify-content: center; }
+.task-highlight-info {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 2px);
+  transform: translateY(-50%);
+  width: 20px;
+  font-size: 0.8rem;
+  padding: 4px 0;
+}
 
 #task-list.editing > .task > input[type="checkbox"],
 #task-list.editing > .task > .task-check-wrap,
@@ -1225,6 +1241,69 @@ body.actions-hidden .subtask-add { display: none; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.highlight-score-panel { max-height: 75vh; }
+.highlight-score-close {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+.highlight-score-content {
+  overflow-y: auto;
+  padding-top: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.highlight-score-task {
+  margin: 0 0 10px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.highlight-score-steps { display: flex; flex-direction: column; gap: 6px; }
+.highlight-score-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.highlight-score-step-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.highlight-score-step-main strong { font-size: 0.85rem; }
+.highlight-score-step-detail {
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.highlight-score-step-points {
+  color: var(--done);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.highlight-score-step-points.negative { color: #c0392b; }
+.highlight-score-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #ece8ff;
+  color: var(--accent);
+}
+.highlight-score-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 
 #achievements-content {

@@ -32,7 +32,7 @@ object WidgetRanker {
         (function () {
             var saved = GameBundle.loadState();
             if (saved) Object.assign(GameBundle.state, saved);
-            return JSON.stringify(GameBundle.sortHighlights(GameBundle.highlightTasks(), Date.now()).slice(0, 5).map(function (t) {
+            return JSON.stringify(GameBundle.sortHighlights(GameBundle.highlightTasks(), Date.now()).slice(0, GameBundle.HIGHLIGHT_COUNT).map(function (t) {
                 return { title: t.title, difficulty: t.difficulty === undefined ? null : t.difficulty, fun: t.fun === true, importance: t.importance === undefined ? null : t.importance, impColor: GameBundle.importanceColor(t.importance === undefined || t.importance === null ? 3 : t.importance) };
             }));
         })()

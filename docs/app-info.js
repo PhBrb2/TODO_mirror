@@ -1,12 +1,13 @@
 import { AppUI } from "./app-state.js";
 import { ICONS } from "./game-icons.js";
+import { highlightRatingBreakdown } from "./game-tasks.js";
 
 const INFO_SECTIONS = [
   {
     heading: ICONS.wave + " How to use",
     items: [
       "Add a task with the input at the bottom, then tap its checkbox to complete it " + ICONS.emDash + " confetti, coins and a short vibration reward you instantly.",
-      "Tap the " + ICONS.pencil + " button at the top of the panel to show edit/delete buttons on every task; tap " + ICONS.pencil + " on a task to change its title, importance, fun flag, difficulty, repeat, deadline or time limit.",
+      "Tap the " + ICONS.pencil + " button at the top of the panel to show edit/delete buttons on every task; tap " + ICONS.pencil + " on a task to change its title, importance, fun flag, difficulty, repeat, deadline or time limit. In edit mode, " + ICONS.info + " next to the task pencil explains its Highlight score.",
       "Hold a task for about a second and drag it onto another task to chain them " + ICONS.brick + ". A chained task only unlocks after the one before it is done; tap the " + ICONS.link + " symbol to remove a link.",
       "Add subtasks below a task to break big tasks into small steps " + ICONS.emDash + " the task completes automatically when all subtasks are done.",
       "Tabs: Highlight shows the most relevant open tasks (importance counts double); Todo holds normal tasks, Fun the fun ones (small fixed reward). Outside Highlight, pinned tasks come first, then tasks sort by importance (highest first): open, then ignored open, then completed repeating, then completed one-off tasks.",
@@ -83,4 +84,91 @@ function initInfoOverlay() {
   });
 }
 
-export { INFO_SECTIONS, buildInfoContent, infoSectionNode, initInfoOverlay };
+function formatScorePoints(points) {
+  return points > 0 ? `+${points}` : String(points);
+}
+
+function highlightScoreStepNode(step) {
+  const row = document.createElement("div");
+  row.className = "highlight-score-step";
+  row.dataset.factor = step.id;
+  const main = document.createElement("div");
+  main.className = "highlight-score-step-main";
+  const label = document.createElement("strong");
+  label.textContent = step.label;
+  const detail = document.createElement("span");
+  detail.className = "highlight-score-step-detail";
+  detail.textContent = step.detail;
+  main.append(label, detail);
+  const points = document.createElement("span");
+  points.className = "highlight-score-step-points" + (step.points < 0 ? " negative" : "");
+  points.textContent = formatScorePoints(step.points);
+  row.append(main, points);
+  return row;
+}
+
+function buildHighlightScoreContent(task, now = Date.now()) {
+  const breakdown = highlightRatingBreakdown(task, now);
+  const content = document.createElement("div");
+  content.className = "highlight-score-content";
+  const taskTitle = document.createElement("p");
+  taskTitle.className = "highlight-score-task";
+  taskTitle.textContent = task.title;
+  const steps = document.createElement("div");
+  steps.className = "highlight-score-steps";
+  for (const step of breakdown.steps) steps.appendChild(highlightScoreStepNode(step));
+  const total = document.createElement("div");
+  total.className = "highlight-score-total";
+  const totalLabel = document.createElement("span");
+  totalLabel.textContent = "Total Highlight score";
+  const totalValue = document.createElement("strong");
+  totalValue.textContent = String(breakdown.score);
+  total.append(totalLabel, totalValue);
+  const hint = document.createElement("p");
+  hint.className = "highlight-score-hint";
+  hint.textContent = "Use the task " + ICONS.pencil + " to fine-tune importance, deadline, repeat, difficulty, or other factors.";
+  content.append(taskTitle, steps, total, hint);
+  return content;
+}
+
+function openHighlightScoreDetails(task, trigger) {
+  const overlay = document.createElement("div");
+  overlay.className = "shop-overlay highlight-score-overlay";
+  const panel = document.createElement("div");
+  panel.className = "shop-panel highlight-score-panel";
+  panel.role = "dialog";
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-labelledby", "highlight-score-title");
+  const header = document.createElement("div");
+  header.className = "shop-header";
+  const heading = document.createElement("h2");
+  heading.id = "highlight-score-title";
+  heading.textContent = ICONS.info + " Highlight score";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "highlight-score-close";
+  closeBtn.setAttribute("aria-label", "Close Highlight score details");
+  closeBtn.textContent = ICONS.x;
+  header.append(heading, closeBtn);
+  panel.append(header, buildHighlightScoreContent(task));
+  overlay.appendChild(panel);
+
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    overlay.remove();
+    if (trigger && trigger.isConnected) trigger.focus();
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") close();
+  };
+  closeBtn.addEventListener("click", close);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) close();
+  });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(overlay);
+  closeBtn.focus();
+  return overlay;
+}
+
+export { INFO_SECTIONS, buildHighlightScoreContent, buildInfoContent, formatScorePoints, highlightScoreStepNode, infoSectionNode, initInfoOverlay, openHighlightScoreDetails };

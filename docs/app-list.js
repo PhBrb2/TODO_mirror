@@ -2,6 +2,7 @@ import * as Game from "./game.js";
 import { subtaskDraggable, taskDraggable } from "./app-drag.js";
 import { celebrateGoal } from "./goal-celebration.js";
 import { activateEdit, buildEditControlsRow, buildTitleInput, clearEditing, editingSubtaskOf, openEditRow, openSubtaskEdit } from "./app-edit.js";
+import { openHighlightScoreDetails } from "./app-info.js";
 import { AppUI } from "./app-state.js";
 import { renderBalances, vibrateForReward } from "./app-ui.js";
 import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
@@ -335,15 +336,29 @@ function taskActionsNode(task) {
   armDeleteButton(del, () => deleteTaskWithConfirm(task));
 
   const edit = document.createElement("button");
+  edit.type = "button";
   edit.className = "task-edit";
   edit.textContent = ICONS.pencil;
+  edit.setAttribute("aria-label", `Edit ${task.title}`);
   edit.addEventListener("click", () => openEditRow(task));
+
+  const info = document.createElement("button");
+  info.type = "button";
+  info.className = "task-edit task-highlight-info";
+  info.textContent = ICONS.info;
+  info.title = "Explain Highlight score";
+  info.setAttribute("aria-label", `Explain Highlight score for ${task.title}`);
+  info.addEventListener("click", () => openHighlightScoreDetails(task, info));
+
+  const editGroup = document.createElement("div");
+  editGroup.className = "task-edit-group";
+  editGroup.append(info, edit);
 
   const actions = document.createElement("div");
   const editingThis = E.taskId === task.id || editingSubtaskOf(task);
   actions.className = "task-actions" + (editingThis ? " hidden" : "");
   actions.appendChild(pin);
-  actions.appendChild(edit);
+  actions.appendChild(editGroup);
   actions.appendChild(del);
 
   // The Start button lives outside .task-actions so it stays visible even
@@ -401,7 +416,7 @@ document.addEventListener("click", (ev) => {
 function taskNode(task, chainInfo = null, chainUi = null, chainVis = null) {
   // Groups are not list rows anymore - they live in the tab row (renderTabs).
   const li = document.createElement("li");
-  li.className = "task diff-" + (task.difficulty || "fun") + (task.fun ? " fun" : "") + (task.done ? " done" : "") + (Game.isIgnored(task) ? " ignored" : "");
+  li.className = "task diff-" + (task.difficulty || "fun") + (task.fun ? " fun" : "") + (task.bonus ? " bonus" : "") + (task.done ? " done" : "") + (Game.isIgnored(task) ? " ignored" : "");
   li.dataset.id = task.id;
   li.style.setProperty("--imp-color", Game.importanceColor(task.importance));
   li.title = "Importance " + (task.importance ?? 3) + " · " + (task.fun ? "Fun task" : "Difficulty: " + String(task.difficulty || "fun").replace("_", " "));

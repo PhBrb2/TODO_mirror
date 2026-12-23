@@ -61,6 +61,11 @@
         <ImageView android:id="@+id/impstripe4" style="@style/TodoWidgetStripe" android:layout_marginEnd="6dp" android:src="@drawable/todo_widget_imp_stripe" android:background="@drawable/todo_widget_imp_stripe" android:clipToOutline="true" android:scaleType="fitXY" android:contentDescription="@null" />
         <ImageView android:id="@+id/stripe4" style="@style/TodoWidgetStripe" android:src="@drawable/todo_widget_stripe" android:background="@drawable/todo_widget_stripe" android:clipToOutline="true" android:scaleType="fitXY" android:contentDescription="@null" />
     </FrameLayout>
+    <FrameLayout android:id="@+id/rowwrap5" style="@style/TodoWidgetRowWrap">
+        <TextView android:id="@+id/row5" style="@style/TodoWidgetRowText" />
+        <ImageView android:id="@+id/impstripe5" style="@style/TodoWidgetStripe" android:layout_marginEnd="6dp" android:src="@drawable/todo_widget_imp_stripe" android:background="@drawable/todo_widget_imp_stripe" android:clipToOutline="true" android:scaleType="fitXY" android:contentDescription="@null" />
+        <ImageView android:id="@+id/stripe5" style="@style/TodoWidgetStripe" android:src="@drawable/todo_widget_stripe" android:background="@drawable/todo_widget_stripe" android:clipToOutline="true" android:scaleType="fitXY" android:contentDescription="@null" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/widget_empty"

@@ -1,4 +1,5 @@
 import { STORAGE_KEY } from "./game-constants.js";
+import { reloadFresh } from "./room-recovery.js";
 
 function readRoomEnabled() {
   try {
@@ -13,7 +14,10 @@ function isRecord(v) {
 }
 
 if (readRoomEnabled()) {
-  import("./room.js");
+  import("./room.js").catch((error) => {
+    console.error(error);
+    if (navigator.onLine) reloadFresh();
+  });
 } else {
   document.body.classList.add("room-disabled");
 }

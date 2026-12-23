@@ -1,4 +1,5 @@
-import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, ITEM_ROTATIONS, ITEM_TYPES, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STORAGE_KEY } from "./game-constants.js";
+import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STORAGE_KEY } from "./game-constants.js";
+import { sanitizeSpot } from "./room-layout.js";
 import { normalizeRule } from "./game-rules.js";
 
 function defaultAchievementStats() {
@@ -164,48 +165,19 @@ function ownedItemIds(raw) {
     : [];
 }
 
-function normalizePlaced(itemId, cellIndex, rotation) {
-  return {
-    itemId,
-    cellIndex,
-    rotation: ((rotation % ITEM_ROTATIONS) + ITEM_ROTATIONS) % ITEM_ROTATIONS,
-    placementVersion: PLACEMENT_VERSION,
-  };
+// spot: see room-layout.js; null = the item picks its own place in the room.
+function normalizePlaced(itemId, spot) {
+  return { itemId, spot: sanitizeSpot(itemId, spot), placementVersion: PLACEMENT_VERSION };
 }
 
+// Placements from before version 2 used cells of the old slab grid, which mean
+// nothing in the new room: those items pick their own place.
 function migratePlacedItems(rawPlaced, ownedIds) {
-  const valid = Array.isArray(rawPlaced)
-    ? rawPlaced
-        .filter((p) =>
-          isRecord(p) &&
-          ITEM_TYPES[p.itemId] &&
-          ownedIds.includes(p.itemId) &&
-          Number.isInteger(p.cellIndex) &&
-          p.cellIndex >= 0)
-        .map((p) => normalizePlaced(p.itemId, p.cellIndex, num(p.rotation, 0)))
-    : [];
-  const byItem = new Map();
-  for (const p of valid) if (!byItem.has(p.itemId)) byItem.set(p.itemId, p);
-
-  const slabCellsTaken = new Set();
-  let nextCell = 0;
-  const freeCell = () => {
-    while (slabCellsTaken.has(nextCell)) nextCell++;
-    const cell = nextCell;
-    slabCellsTaken.add(cell);
-    return cell;
-  };
-
-  const result = [];
-  for (const id of ownedIds) {
-    let p = byItem.get(id) || normalizePlaced(id, ITEM_TYPES[id] === "slab" ? freeCell() : 0, 0);
-    if (ITEM_TYPES[id] === "slab") {
-      if (slabCellsTaken.has(p.cellIndex)) p = normalizePlaced(id, freeCell(), p.rotation);
-      else slabCellsTaken.add(p.cellIndex);
-    }
-    result.push(p);
+  const saved = new Map();
+  for (const p of Array.isArray(rawPlaced) ? rawPlaced : []) {
+    if (isRecord(p) && p.placementVersion === PLACEMENT_VERSION && !saved.has(p.itemId)) saved.set(p.itemId, p.spot);
   }
-  return result;
+  return ownedIds.map((id) => normalizePlaced(id, saved.get(id) ?? null));
 }
 
 function migrateAchievements(raw) {

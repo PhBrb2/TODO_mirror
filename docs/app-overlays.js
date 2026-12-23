@@ -481,6 +481,20 @@ function initOverlays() {
     window.location.reload();
   });
 
+  els.exampleRoomBtn.addEventListener("click", () => {
+    if (!window.Room?.lastInstance) {
+      showToast(`${ICONS.couch} Turn on "Show room" first`);
+      return;
+    }
+    const shown = !window.Room.isExample();
+    window.Room.setExample(shown);
+    els.exampleRoomLabel.textContent = shown ? "Back to my own room" : "Show fully furnished example room";
+    closeSettings();
+    showToast(shown
+      ? `${ICONS.couch} Example room: moved items are not saved. Go back in the settings`
+      : `${ICONS.couch} This is your own room again`);
+  });
+
   els.autoCleanCheck.checked = (Game.state.autoRemoveCompletedDays | 0) > 0;
   els.autoCleanCheck.addEventListener("change", () => {
     Game.setAutoRemoveCompletedDays(els.autoCleanCheck.checked ? 30 : 0);

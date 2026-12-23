@@ -53,7 +53,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val MAX_ROWS = 5
+        private const val MAX_ROWS = 6
         private const val BASE_TEXT_SP = 13f
 
         /** Widget height in launcher cells from the options bundle (cells*70-30 dp). */
@@ -74,11 +74,11 @@ class TodoWidgetProvider : AppWidgetProvider() {
             3 -> 1.3f
             else -> 1.5f
         }
-        private val ROW_WRAP_IDS = intArrayOf(R.id.rowwrap0, R.id.rowwrap1, R.id.rowwrap2, R.id.rowwrap3, R.id.rowwrap4)
-        private val ROW_IDS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4)
-        private val STRIPE_IDS = intArrayOf(R.id.stripe0, R.id.stripe1, R.id.stripe2, R.id.stripe3, R.id.stripe4)
+        private val ROW_WRAP_IDS = intArrayOf(R.id.rowwrap0, R.id.rowwrap1, R.id.rowwrap2, R.id.rowwrap3, R.id.rowwrap4, R.id.rowwrap5)
+        private val ROW_IDS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4, R.id.row5)
+        private val STRIPE_IDS = intArrayOf(R.id.stripe0, R.id.stripe1, R.id.stripe2, R.id.stripe3, R.id.stripe4, R.id.stripe5)
         /** Importance (priority) stripes, drawn immediately left of the difficulty stripes. */
-        private val IMP_STRIPE_IDS = intArrayOf(R.id.impstripe0, R.id.impstripe1, R.id.impstripe2, R.id.impstripe3, R.id.impstripe4)
+        private val IMP_STRIPE_IDS = intArrayOf(R.id.impstripe0, R.id.impstripe1, R.id.impstripe2, R.id.impstripe3, R.id.impstripe4, R.id.impstripe5)
 
         /** The web app's 6 rainbow stops for fun tasks (.task.fun::after, top to bottom). */
         private val RAINBOW_COLORS = intArrayOf(

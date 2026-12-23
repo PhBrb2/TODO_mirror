@@ -1,203 +1,198 @@
+// Touch and mouse handling for room items: tap selects, tapping the selected
+// item turns it, dragging the selected item moves it. Everything else is left to
+// the camera controls.
 import * as THREE from "three";
-import { positionItemGroup, findSurfaceGroup } from "./room-items.js";
+import { ITEMS, rotateOffset, snapFloor, snapSurface, snapWall, spotIsFree, spotTransform } from "./room-layout.js";
 
-const ROTATION_STEP = Math.PI / 2;
-const HIGHLIGHT_EMISSIVE = 0xffb84d;
-const HIGHLIGHT_EMISSIVE_INTENSITY = 0.45;
 const MIN_DRAG_PX = 6;
+const DOUBLE_TAP_MS = 320;
+const COLOR_SELECTED = 0x5b8cff;
+const COLOR_BLOCKED = 0xff5a4d;
 
-export function createInteraction({
-  camera,
-  domElement,
-  setPanEnabled,
-  getCells,
-  getGroups,
-  getSlabMeshes,
-  onPlaceItem,
-  onRotateItem,
-  onItemTap,
-}) {
+export function createInteraction({ camera, domElement, room, setCameraEnabled, onMove, onItemTap, onBackgroundDoubleTap }) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  const config = window.RoomConfig;
-  const highlightedMaterials = new Set();
-  const scratchPoint = new THREE.Vector3();
-  const scratchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const point = new THREE.Vector3();
+  const plane = new THREE.Plane();
+  const pointers = new Set();
+  let selected = null;
+  let press = null;
+  let drag = null;
+  let lastBackgroundTap = 0;
 
-  let selectedGroup = null;
-  let dragCandidate = null;
-  let dragActive = false;
-  let dragCell = null;
-
-  function setNdc(ev) {
+  function aim(ev) {
     const rect = domElement.getBoundingClientRect();
-    pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
   }
 
-  function isSlabType(itemId) {
-    const def = config.items[itemId];
-    return Boolean(def) && def.type === "slab";
-  }
-
-  function cellFree(group, cellIndex) {
-    if (!isSlabType(group.userData.itemId)) return true;
-    return !getGroups().some(
-      (g) =>
-        g !== group &&
-        isSlabType(g.userData.itemId) &&
-        g.userData.cellIndex === cellIndex
-    );
-  }
-
-  function groupFromObject(object) {
-    let node = object;
-    while (node) {
-      if (node.userData && node.userData.itemId) return node;
-      node = node.parent;
+  function itemUnder(ev) {
+    aim(ev);
+    for (const hit of raycaster.intersectObjects(room.itemGroups(), true)) {
+      let node = hit.object;
+      while (node && !(node.userData && node.userData.itemId)) node = node.parent;
+      if (node) return node.userData.itemId;
     }
     return null;
   }
 
-  function intersectGroups(ev) {
-    setNdc(ev);
-    raycaster.setFromCamera(pointer, camera);
-    for (const hit of raycaster.intersectObjects(getGroups(), true)) {
-      const group = groupFromObject(hit.object);
-      if (group) return group;
-    }
-    return null;
+  function hitPlane(normal, constant) {
+    plane.normal.copy(normal);
+    plane.constant = -constant;
+    return raycaster.ray.intersectPlane(plane, point) ? point : null;
   }
 
-  function intersectCellIndex(ev) {
-    setNdc(ev);
-    raycaster.setFromCamera(pointer, camera);
-    const cells = getCells();
-    const half = (config.cellSpacing * config.gridScale) / 2;
-    scratchPlane.constant = -(config.slabTopY * config.gridScale);
-    const hit = raycaster.ray.intersectPlane(scratchPlane, scratchPoint);
-    if (!hit) return -1;
-    let bestIndex = -1;
-    let bestDistance = Infinity;
-    cells.forEach(([x, z], i) => {
-      const cx = x * config.cellSpacing * config.gridScale;
-      const cz = z * config.cellSpacing * config.gridScale;
-      if (Math.abs(scratchPoint.x - cx) > half || Math.abs(scratchPoint.z - cz) > half) return;
-      const distance = raycaster.ray.origin.distanceTo(scratchPoint);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestIndex = i;
-      }
-    });
-    return bestIndex;
+  function setGlow(id, color, strength = 1) {
+    const item = room.items.get(id);
+    if (item) item.material.userData.glow.set(color).multiplyScalar(strength);
   }
 
-  function intersectsRoom(ev) {
-    setNdc(ev);
-    raycaster.setFromCamera(pointer, camera);
-    const targets = [...getSlabMeshes(), ...getGroups()];
-    return raycaster.intersectObjects(targets, true).length > 0;
-  }
-
-  function setHighlight(group, on) {
-    group.traverse((child) => {
-      if (!child.isMesh) return;
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      for (const m of materials) {
-        if (on) {
-          if (!highlightedMaterials.has(m)) {
-            highlightedMaterials.add(m);
-            m.userData.baseEmissive = m.emissive ? m.emissive.getHex() : 0;
-            m.userData.baseEmissiveIntensity = m.emissiveIntensity ?? 1;
-          }
-          if (m.emissive) m.emissive.setHex(HIGHLIGHT_EMISSIVE);
-          m.emissiveIntensity = HIGHLIGHT_EMISSIVE_INTENSITY;
-        } else if (highlightedMaterials.has(m)) {
-          if (m.emissive) m.emissive.setHex(m.userData.baseEmissive);
-          m.emissiveIntensity = m.userData.baseEmissiveIntensity;
-          highlightedMaterials.delete(m);
-        }
-      }
-    });
-  }
-
-  function select(group) {
-    if (selectedGroup === group) return;
+  function select(id) {
+    if (selected === id) return;
     deselect();
-    selectedGroup = group;
-    setHighlight(group, true);
+    selected = id;
+    setGlow(id, COLOR_SELECTED);
   }
 
   function deselect() {
-    if (!selectedGroup) return;
-    setHighlight(selectedGroup, false);
-    selectedGroup = null;
+    if (selected) setGlow(selected, 0x000000);
+    selected = null;
   }
 
-  function moveVisual(group, cellIndex) {
-    const surface = findSurfaceGroup(getGroups(), cellIndex, group.userData.itemId);
-    positionItemGroup(
-      group,
-      cellIndex,
-      getCells(),
-      surface ? config.items[surface.userData.itemId] : null
-    );
+  // Spot below the pointer for the dragged item, or null if it points nowhere.
+  function spotAt(id) {
+    const def = ITEMS[id];
+    const { layout, size } = room;
+    if (def.kind === "wall") {
+      const onX = hitPlane(new THREE.Vector3(1, 0, 0), 0);
+      if (onX && onX.z > 0 && onX.z < size && onX.y > 0) return snapWall(id, "x", onX.z, onX.y, size);
+      const onZ = hitPlane(new THREE.Vector3(0, 0, 1), 0);
+      if (onZ && onZ.x > 0 && onZ.x < size && onZ.y > 0) return snapWall(id, "z", onZ.x, onZ.y, size);
+      return null;
+    }
+    const rotation = spotTransform(layout[id], layout).r % 4;
+    if (def.kind === "small") {
+      // The highest surface under the pointer wins.
+      const hosts = Object.keys(ITEMS)
+        .filter((h) => ITEMS[h].surface && layout[h])
+        .sort((a, b) => ITEMS[b].surface.y - ITEMS[a].surface.y);
+      for (const host of hosts) {
+        const { y, size: [w, d], center = [0, 0] } = ITEMS[host].surface;
+        const p = hitPlane(new THREE.Vector3(0, 1, 0), y);
+        if (!p) continue;
+        const [lx, lz] = rotateOffset(p.x - layout[host].x, p.z - layout[host].z, -layout[host].r);
+        if (Math.abs(lx - center[0]) > w / 2 || Math.abs(lz - center[1]) > d / 2) continue;
+        return snapSurface(host, p.x, p.z, rotation, layout);
+      }
+    }
+    const p = hitPlane(new THREE.Vector3(0, 1, 0), 0);
+    return p ? snapFloor(id, p.x - drag.offset.x, p.z - drag.offset.z, rotation, size) : null;
+  }
+
+  function startDrag(id) {
+    drag = { id, spot: room.layout[id], free: true, offset: { x: 0, z: 0 } };
+    const def = ITEMS[id];
+    if (def.kind === "wall" || room.layout[id].on) return;
+    // Keep the grabbed point under the finger instead of jumping to the centre.
+    const p = hitPlane(new THREE.Vector3(0, 1, 0), 0);
+    if (p) drag.offset = { x: p.x - room.layout[id].x, z: p.z - room.layout[id].z };
+  }
+
+  function moveDrag() {
+    const spot = spotAt(drag.id);
+    if (!spot || JSON.stringify(spot) === JSON.stringify(drag.shown)) return;
+    drag.shown = spot;
+    drag.free = spotIsFree(drag.id, spot, room.layout, room.size);
+    if (drag.free) drag.spot = spot;
+    setGlow(drag.id, drag.free ? COLOR_SELECTED : COLOR_BLOCKED, drag.free ? 1 : 1.6);
+    room.preview({ ...room.layout, [drag.id]: spot });
+  }
+
+  function endDrag(cancelled) {
+    const { id, spot } = drag;
+    drag = null;
+    setGlow(id, COLOR_SELECTED);
+    if (!cancelled && spot !== room.layout[id]) onMove(id, spot);
+    else room.preview(room.layout);
+  }
+
+  function rotate(id) {
+    const { layout, size } = room;
+    const spot = layout[id];
+    if (!spot.wall) {
+      // Turning may need a little room: try the neighbourhood, nearest first,
+      // and skip a direction in which the item does not fit at all.
+      const shifts = [];
+      for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) shifts.push([x * 0.5, z * 0.5]);
+      shifts.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+      for (let turn = 1; turn < 4; turn++) {
+        const r = (spot.r + turn) % 4;
+        const base = spot.on ? { on: spot.on, x: spot.x, z: spot.z, r } : snapFloor(id, spot.x, spot.z, r, size);
+        for (const [dx, dz] of spot.on ? [[0, 0]] : shifts) {
+          const candidate = { ...base, x: base.x + dx, z: base.z + dz };
+          if (!spotIsFree(id, candidate, layout, size)) continue;
+          onMove(id, candidate);
+          return;
+        }
+      }
+    }
+    setGlow(id, COLOR_BLOCKED, 1.6);
+    setTimeout(() => { if (selected === id && !drag) setGlow(id, COLOR_SELECTED); }, 250);
   }
 
   function onPointerDown(ev) {
-    if (ev.button !== undefined && ev.button !== 0) return;
-    dragCandidate = {
-      group: selectedGroup,
-      startX: ev.clientX,
-      startY: ev.clientY,
-      pointerId: ev.pointerId,
-    };
+    pointers.add(ev.pointerId);
+    if (pointers.size > 1) {
+      // A second finger means pinch or pan: give everything to the camera.
+      if (drag) endDrag(true);
+      press = null;
+      setCameraEnabled(true);
+      return;
+    }
+    if (ev.button) return;
+    const id = itemUnder(ev);
+    press = { id, x: ev.clientX, y: ev.clientY, pointerId: ev.pointerId, moved: false };
+    if (id && id === selected) setCameraEnabled(false);
   }
 
   function onPointerMove(ev) {
-    if (!dragCandidate || dragCandidate.group === null) return;
-    if (ev.pointerId !== dragCandidate.pointerId) return;
-    if (!dragActive) {
-      const dx = ev.clientX - dragCandidate.startX;
-      const dy = ev.clientY - dragCandidate.startY;
-      if (Math.hypot(dx, dy) < MIN_DRAG_PX) return;
-      dragActive = true;
-      dragCell = dragCandidate.group.userData.cellIndex;
-      setPanEnabled(false);
+    if (!press || ev.pointerId !== press.pointerId) return;
+    if (!press.moved) {
+      if (Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < MIN_DRAG_PX) return;
+      press.moved = true;
+      if (press.id && press.id === selected) {
+        aim({ clientX: press.x, clientY: press.y });
+        startDrag(press.id);
+      }
     }
-    const cellIndex = intersectCellIndex(ev);
-    if (cellIndex >= 0 && cellFree(dragCandidate.group, cellIndex)) {
-      dragCell = cellIndex;
-      moveVisual(dragCandidate.group, cellIndex);
-    }
+    if (!drag) return;
+    aim(ev);
+    moveDrag();
   }
 
   function onPointerUp(ev) {
-    if (!dragCandidate || ev.pointerId !== dragCandidate.pointerId) return;
-    const group = dragCandidate.group;
-    dragCandidate = null;
-    if (dragActive) {
-      dragActive = false;
-      setPanEnabled(true);
-      if (dragCell !== null) onPlaceItem(group.userData.itemId, dragCell);
-      dragCell = null;
+    pointers.delete(ev.pointerId);
+    if (!press || ev.pointerId !== press.pointerId) return;
+    const { id, moved } = press;
+    press = null;
+    setCameraEnabled(true);
+    if (drag) {
+      endDrag(ev.type === "pointercancel");
       return;
     }
-    handleTap(ev);
-  }
-
-  function handleTap(ev) {
-    const group = intersectGroups(ev);
-    if (group && group === selectedGroup) {
-      if (onItemTap && onItemTap(group.userData.itemId)) return;
-      onRotateItem(group.userData.itemId);
+    if (moved || ev.type === "pointercancel") return;
+    if (!id) {
+      deselect();
+      const now = performance.now();
+      if (now - lastBackgroundTap < DOUBLE_TAP_MS) onBackgroundDoubleTap();
+      lastBackgroundTap = now;
       return;
     }
-    if (group) {
-      select(group);
-      return;
-    }
-    if (!intersectsRoom(ev)) deselect();
+    const handled = onItemTap(id);
+    if (handled === "select") select(id);
+    if (handled) return;
+    if (id === selected) rotate(id);
+    else select(id);
   }
 
   domElement.addEventListener("pointerdown", onPointerDown);
@@ -206,8 +201,18 @@ export function createInteraction({
   domElement.addEventListener("pointercancel", onPointerUp);
 
   return {
-    deselect,
-    select,
-    getSelected: () => selectedGroup,
+    isDragging: () => Boolean(drag),
+    getSelected: () => selected,
+    // Called after the room was updated from the saved state.
+    sync() {
+      if (selected && !room.items.has(selected)) selected = null;
+      if (drag && !room.items.has(drag.id)) drag = null;
+    },
+    dispose() {
+      domElement.removeEventListener("pointerdown", onPointerDown);
+      domElement.removeEventListener("pointermove", onPointerMove);
+      domElement.removeEventListener("pointerup", onPointerUp);
+      domElement.removeEventListener("pointercancel", onPointerUp);
+    },
   };
 }

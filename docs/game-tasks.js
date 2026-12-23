@@ -13,25 +13,50 @@ function normalizeTimeLimit(v) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-function highlightRating(task, now) {
+// After changing game logic, run npm run build:game-bundle to update the Android widget bundle.
+function highlightRatingBreakdown(task, now = Date.now()) {
+  const steps = [];
   let score = 0;
-  if (task.bonus) score += 40;
+  const addStep = (id, label, detail, points) => {
+    score += points;
+    steps.push({ id, label, detail, points });
+  };
+
+  if (task.bonus) addStep("bonus", "Bonus task", "Random bonus task", 5);
   if (task.deadline !== null) {
     const hoursLeft = (task.deadline - now) / 3600000;
-    if (hoursLeft < 0) score += 50;
-    else if (hoursLeft < 48) score += Math.round(40 * (1 - hoursLeft / 48));
+    if (hoursLeft < 0) {
+      addStep("deadline", "Deadline urgency", "Overdue · fixed bonus", 50);
+    } else if (hoursLeft < 48) {
+      const points = Math.round(40 * (1 - hoursLeft / 48));
+      addStep("deadline", "Deadline urgency", `${hoursLeft.toFixed(1)} h left · 40 × (1 − hours / 48), rounded`, points);
+    }
   }
   if (task.repeat !== "none" && task.streak > 0) {
-    score = Math.min(50, score + 15 + task.streak * 2);
+    const previousScore = score;
+    const streakPoints = 15 + task.streak * 2;
+    score = Math.min(50, score + streakPoints);
+    steps.push({
+      id: "streak",
+      label: `Streak (${task.streak})`,
+      detail: `15 + ${task.streak} × 2 = ${streakPoints}; running total ${previousScore} → ${score} (cap 50)`,
+      points: score - previousScore,
+    });
   }
-  // A task with a running time limit is being worked on right now: boost it.
-  if (task.timeLimit && task.startedAt && now - task.startedAt < task.timeLimit * 60000) score += 30;
-  if (task.difficulty === "hard") score += 10;
-  else if (task.difficulty === "medium") score += 5;
-  if (isIgnored(task, now)) score -= 30;
-  score += (task.importance || 0) * 2; // importance drives highlight priority (factor 2)
-  if (task.fun) score += 1; // fun tasks show in highlights, but with a low rating
-  return score;
+  if (task.timeLimit && task.startedAt && now - task.startedAt < task.timeLimit * 60000) {
+    addStep("time-limit", "Running time limit", "Currently within the time limit", 30);
+  }
+  if (task.difficulty === "hard") addStep("difficulty", "Hard difficulty", "Fixed difficulty bonus", 10);
+  else if (task.difficulty === "medium") addStep("difficulty", "Medium difficulty", "Fixed difficulty bonus", 5);
+  if (isIgnored(task, now)) addStep("ignored", "Ignored", "Ignore rule is active", -30);
+  const importance = task.importance || 0;
+  addStep("importance", "Importance", `${importance} × 2`, importance * 2);
+  if (task.fun) addStep("fun", "Fun task", "Fixed fun-task adjustment", 1);
+  return { score, steps };
+}
+
+function highlightRating(task, now = Date.now()) {
+  return highlightRatingBreakdown(task, now).score;
 }
 
 function highlightTasks() {
@@ -820,4 +845,4 @@ function editTask(id, updates) {
   emitRender();
 }
 
-export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, createGroup, deleteGroup, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightTasks, sortHighlights, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };
+export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, createGroup, deleteGroup, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightRatingBreakdown, highlightTasks, sortHighlights, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };
