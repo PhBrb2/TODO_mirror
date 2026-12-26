@@ -1,6 +1,8 @@
 import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
-import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, WEEKDAY_CHECKBOXES, createDueAtWheels, createFieldToggle, createWheel, deadlineInputValue, isRepeatingRepeat, labeledField, readScheduleValues } from "./app-util.js";
+import { closeAddPanel, openGroup } from "./app-add.js";
+import { showToast, warnAboutNotification } from "./app-ui.js";
+import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, WEEKDAY_CHECKBOXES, createDueAtWheels, createFieldToggle, createNotifyField, createWheel, deadlineInputValue, isRepeatingRepeat, labeledField, readScheduleValues } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 
 const W = AppUI.wheels;
@@ -384,6 +386,10 @@ function updateCreateFormMode() {
   else AppUI.els.form.appendChild(AppUI.resetSection.el);
   if (timeLimitRow) AppUI.els.form.insertBefore(AppUI.ignoreSection.el, timeLimitRow);
   else AppUI.els.form.appendChild(AppUI.ignoreSection.el);
+  if (!AppUI.notifyField) AppUI.notifyField = createNotifyField(null);
+  if (timeLimitRow) AppUI.els.form.insertBefore(AppUI.notifyField.el, timeLimitRow);
+  else AppUI.els.form.appendChild(AppUI.notifyField.el);
+  AppUI.notifyField.el.classList.toggle("hidden", isNonTask || repeat === "manual"); // these never have a deadline
   const deadlineField = AppUI.scheduleControls.el.querySelector(".deadline-field");
   AppUI.els.deadlineSlot.innerHTML = "";
   if (deadlineField) {
@@ -528,9 +534,17 @@ function initForm() {
         }
       }
     }
+    const group = openGroup();
+    if (group) Game.moveTaskIntoGroup(taskId, group.id);
+    showToast(`${ICONS.check} Added to ${group ? group.title : isNonTask ? "Fun" : "Todo"}`);
+    if (AppUI.notifyField && !isNonTask && repeat !== "manual") {
+      Game.editTask(taskId, { notifyBeforeMs: AppUI.notifyField.read() });
+      warnAboutNotification(Game.state.tasks.find((t) => t.id === taskId));
+      AppUI.notifyField.setEnabled(false);
+    }
     AppUI.els.taskInput.value = "";
     updateCreateFormMode();
-    AppUI.els.taskInput.focus();
+    closeAddPanel();
   });
 }
 

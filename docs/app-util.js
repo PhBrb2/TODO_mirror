@@ -1,6 +1,7 @@
 import { chainHead } from "./game-tasks.js";
 import { isIgnored } from "./game-schedule.js";
 import { ICONS } from "./game-icons.js";
+import { isNative } from "./native-bridge.js";
 
 const DIFFICULTY_OPTIONS = [
   ["too_easy", "Too easy"],
@@ -113,20 +114,21 @@ function readScheduleValues(read) {
   return out;
 }
 
-// Ask for a group name when creating a group (via the "+" tab or a drag).
+// Ask for a group name when creating a group (via the "+" tab or a drag) or
+// renaming one.
 // Uses the in-app dialog - window.prompt() is not implemented in the Android
 // WebView and silently returns null there. Falls back to window.prompt where
 // no dialog is available. Returns null when the user cancels.
-async function promptGroupName() {
+async function promptGroupName(message = "Name for the new group:", current = "New group") {
   const dlg = typeof window !== "undefined" ? window.ConfirmDialog : null;
   let name = null;
   if (dlg && typeof dlg.prompt === "function") {
-    name = await dlg.prompt("Name for the new group:", "New group");
+    name = await dlg.prompt(message, current);
   } else if (typeof prompt === "function") {
-    name = prompt("Name for the new group:", "New group");
+    name = prompt(message, current);
   }
   if (name === null || name === undefined) return null;
-  return String(name).trim() || "New group";
+  return String(name).trim() || current;
 }
 
 function buildSelect(options, selected) {
@@ -215,6 +217,52 @@ function createTimeLimitField(minutes, { enabled = true, compact = false } = {})
     setEnabled,
     read: () => (isEnabled ? ctl.read() : 0),
     set disabled(d) { toggle.disabled = d; ctl.disabled = d; },
+  };
+}
+
+const NOTIFY_DEFAULT_MS = 3600000;
+
+// Expandable "Notify" card: the toggle opens the days/hours/minutes wheels for
+// how long before the deadline to notify. Reads as null when closed.
+function createNotifyField(ms, { compact = false } = {}) {
+  let isEnabled = ms !== null && ms !== undefined;
+  const lead = isEnabled ? ms : NOTIFY_DEFAULT_MS;
+  const section = document.createElement("div");
+  section.className = "rule-section notify-section";
+  const toggle = createFieldToggle(isEnabled, (on) => setEnabled(on), ICONS.bell + " Notify", "Show/hide the notification time");
+  const btnRow = document.createElement("div");
+  btnRow.className = "deadline-btn-row";
+  btnRow.appendChild(toggle);
+  const days = createWheel(CUSTOM_DAYS_OPTIONS, Math.min(30, Math.floor(lead / 86400000)), "Notify days", null, compact);
+  const hours = createWheel(CUSTOM_HOURS_OPTIONS, Math.floor((lead % 86400000) / 3600000), "Notify hours", null, compact);
+  const mins = createWheel(CUSTOM_MINUTES_OPTIONS, Math.floor((lead % 3600000) / 60000), "Notify minutes", null, compact);
+  const wheels = document.createElement("div");
+  wheels.className = "deadline-offset-wheels";
+  for (const wheel of [days, hours, mins]) wheels.appendChild(wheel.el);
+  const hint = document.createElement("div");
+  hint.className = "notify-hint";
+  hint.textContent = "before the deadline" + (isNative() ? "" : ` ${ICONS.emDash} only the Android app sends notifications`);
+  section.append(btnRow, wheels, hint);
+  function setEnabled(on) {
+    isEnabled = on;
+    toggle.classList.toggle("on", on);
+    toggle.setAttribute("aria-pressed", String(on));
+    wheels.classList.toggle("hidden", !on);
+    hint.classList.toggle("hidden", !on);
+    // Hidden wheels can not scroll: move them to their value once shown.
+    if (on) for (const wheel of [days, hours, mins]) wheel.value = wheel.value;
+  }
+  setEnabled(isEnabled);
+  // Like the other rule cards: a click anywhere on the closed card opens it.
+  section.addEventListener("click", (ev) => {
+    if (!isEnabled && !ev.target.closest("button")) setEnabled(true);
+  });
+  return {
+    el: section,
+    setEnabled,
+    read: () => isEnabled
+      ? (Number(days.value) * 86400 + Number(hours.value) * 3600 + Number(mins.value) * 60) * 1000
+      : null,
   };
 }
 
@@ -527,4 +575,4 @@ function labeledField(labelText, els, hidden = false, labelExtra = null) {
   return field;
 }
 
-export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createTimeLimitField, createTimeLimitWheels, createWheel, deadlineInputValue, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, promptGroupName, readScheduleValues, scheduleValuesFromTask, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };
+export { CHAIN_PALETTE, CHAIN_VISIBLE_UNCHECKED, CUSTOM_DAYS_OPTIONS, DELETE_ARM_MS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, TIME_OF_DAY_HOURS_OPTIONS, TIME_OF_DAY_MINUTES_OPTIONS, WEEKDAY_CHECKBOXES, armDeleteButton, buildChainColorInfo, buildSelect, chainColorInfo, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, createDueAtWheels, createFieldToggle, createNotifyField, createTimeLimitField, createTimeLimitWheels, createWheel, deadlineInputValue, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, isRepeatingRepeat, labeledField, mountWheel, promptGroupName, readScheduleValues, scheduleValuesFromTask, sortTasks, timeLimitRemaining, zigzagEdgeNode, zigzagSvg };

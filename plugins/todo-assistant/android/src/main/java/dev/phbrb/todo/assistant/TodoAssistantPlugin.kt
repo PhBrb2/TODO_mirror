@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import android.webkit.WebView
 import androidx.annotation.RequiresApi
 import com.getcapacitor.JSObject
@@ -25,7 +26,8 @@ object WebViewHolder {
 
 @CapacitorPlugin(name = "TodoAssistant")
 class TodoAssistantPlugin : Plugin() {
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    // One at a time: mirrored states must be stored in the order they were saved.
+    private val scope = CoroutineScope(Dispatchers.IO.limitedParallelism(1) + SupervisorJob())
 
     override fun load() {
         WebViewHolder.webView = bridge?.webView
@@ -111,12 +113,22 @@ class TodoAssistantPlugin : Plugin() {
         }
         val stateJson = call.getString("state") ?: "{}"
         val widgetJson = call.getString("widget") ?: "[]"
+        val notificationsJson = call.getString("notifications")
         scope.launch {
             ctx.mirrorDataStore.updateData { prefs ->
                 prefs.toMutablePreferences().apply {
                     this[MirrorKeys.STATE_JSON] = stateJson
                     this[MirrorKeys.WIDGET_JSON] = widgetJson
+                    this[MirrorKeys.NOTIFICATIONS_JSON] = DeadlineNotifier.merge(
+                        prefs[MirrorKeys.NOTIFICATIONS_JSON], notificationsJson, System.currentTimeMillis()
+                    )
                 }
+            }
+            try {
+                DeadlineNotifier.scheduleNext(ctx)
+                DeadlineNotifier.dismissFinished(ctx, stateJson)
+            } catch (e: Exception) {
+                Log.e("TodoAssistantPlugin", "scheduling deadline notifications failed", e)
             }
             TodoWidgetProvider.cachedWidgetJson = widgetJson
             withContext(Dispatchers.Main) {

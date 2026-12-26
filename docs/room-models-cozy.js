@@ -14,7 +14,7 @@ const RED = 0xe2705a;
 const INK = 0x4a3029;
 
 // Flat outline [[x, y], ...] with soft edges, `depth` thick and centred on z = 0.
-function slab(points, depth, bevel = 0.03) {
+export function slab(points, depth, bevel = 0.03) {
   const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: depth - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 2,

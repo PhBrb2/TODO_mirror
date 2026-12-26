@@ -5,6 +5,9 @@ import * as THREE from "three";
 
 const SPIN_UP_SECONDS = 1.6;
 const SWEEP = 0.75;
+// Leaves that rustle when the pet brushes past them, and from how far.
+const LEAFY = { plant: 1.05, fern: 0.8, flowervase: 0.6 };
+const RUSTLE = 0.55;
 const UP = new THREE.Vector3(0, 1, 0);
 // Behind glass, the wind does not reach anything.
 const SHELTERED = new Set(["aquarium", "fan"]);
@@ -15,6 +18,7 @@ export function createWind() {
   const away = new THREE.Vector3();
   let last = null;
   let sweepTime = 0;
+  const rustle = {};
 
   return {
     state: wind,
@@ -25,7 +29,28 @@ export function createWind() {
     },
 
     // items: Map of id => { group, material, wind: Vector3 }
-    update(time, items, size) {
+    // cat: where a moving cat is, or null.
+    update(time, items, size, cat) {
+      this.blow(time, items, size);
+      this.brush(items, cat);
+    },
+
+    brush(items, cat) {
+      for (const [id, near] of Object.entries(LEAFY)) {
+        const item = items.get(id);
+        if (!item) continue;
+        const push = (rustle[id] ??= { strength: 0, added: new THREE.Vector3() });
+        const close = cat && Math.abs(cat.y - item.group.position.y) < 0.9 &&
+          Math.hypot(cat.x - item.group.position.x, cat.z - item.group.position.z) < near;
+        push.strength += ((close ? RUSTLE : 0) - push.strength) * (close ? 0.12 : 0.04);
+        if (!wind.power) item.wind.set(0, 0, 0);
+        if (push.strength < 0.005) continue;
+        if (close) push.added.subVectors(item.group.position, cat).setY(0).normalize().applyAxisAngle(UP, -item.group.rotation.y);
+        item.wind.addScaledVector(push.added, push.strength);
+      }
+    },
+
+    blow(time, items, size) {
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last));
       last = time;
       const step = dt / SPIN_UP_SECONDS;

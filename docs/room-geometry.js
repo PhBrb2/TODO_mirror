@@ -192,6 +192,100 @@ export function blanket(w, h, d, r, { depth = 0.12, phase = 0, calm = () => 1 } 
   return g;
 }
 
+// Building block between the corners `from` and `to`, part of a larger body
+// ({ from, to }). Its own edges are only broken by `r`, which leaves thin joints,
+// while the edges of the whole body are rounded by `round`. On every open side
+// the corners are rounded by `corner`, which leaves a tiny hole where four
+// blocks meet. The view never turns, so the three sides that face away from it
+// are left out.
+export function buildingBlock(from, to, body, { r, round, corner }) {
+  const isOuter = (k, end) => Math.abs(end ? body.to[k] - to[k] : from[k] - body.from[k]) < 0.001;
+  const stops = [0, 1, 2].map((k) => {
+    const list = (outer) => outer ? [0, r] : [0, r, corner];
+    const ends = [[], []];
+    for (const end of [0, 1]) {
+      const outer = isOuter(k, end);
+      const bow = outer ? [0.3, 0.6, 1].map((t) => t * round).filter((d) => d > r * 1.2) : [];
+      ends[end] = [...list(outer), ...bow];
+    }
+    return [...ends[0].map((d) => from[k] + d), ...ends[1].reverse().map((d) => to[k] - d)].sort((x, y) => x - y);
+  });
+  const clampTo = (p, lo, hi, d) => p.map((v, k) => Math.min(hi[k] - d, Math.max(lo[k] + d, v)));
+  // Moves a point of a sharp box onto the box with rounded edges.
+  const rounded = (p, lo, hi, d) => {
+    const q = clampTo(p, lo, hi, d);
+    const away = p.map((v, k) => v - q[k]);
+    const length = Math.hypot(...away);
+    return length > d ? q.map((v, k) => v + (away[k] / length) * d) : p;
+  };
+  const open = [0, 1, 2].filter((k) => isOuter(k, 0) || isOuter(k, 1));
+  const cornered = (p, front) => {
+    const [cu, cv] = [(front + 1) % 3, (front + 2) % 3];
+    const ends = [cu, cv].map((k) => (p[k] > (from[k] + to[k]) / 2 ? 1 : 0));
+    if (isOuter(cu, ends[0]) || isOuter(cv, ends[1])) return p;
+    const q = clampTo(p, from, to, corner);
+    const [du, dv] = [p[cu] - q[cu], p[cv] - q[cv]];
+    // Near the front the edge already leans back by the rounding `r`.
+    const lean = Math.max(0, r - Math.min(isOuter(front, 1) ? to[front] - p[front] : r, isOuter(front, 0) ? p[front] - from[front] : r));
+    const most = corner - r + Math.sqrt(r * r - lean * lean);
+    const length = Math.hypot(du, dv);
+    if (length <= most) return p;
+    const out = [...p];
+    out[cu] = q[cu] + (du / length) * most;
+    out[cv] = q[cv] + (dv / length) * most;
+    return out;
+  };
+  const positions = [];
+  const normals = [];
+  const shade = [];
+  const depths = [];
+  const index = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const u = (axis + 1) % 3;
+    const v = (axis + 2) % 3;
+    {
+      const base = positions.length / 3;
+      for (const sv of stops[v]) for (const su of stops[u]) {
+        const sharp = [0, 0, 0];
+        sharp[axis] = to[axis];
+        sharp[u] = su;
+        sharp[v] = sv;
+        const p = open.reduce(cornered, rounded(sharp, from, to, r));
+        const place = rounded(p, body.from, body.to, round);
+        positions.push(...place);
+        // Joints are lit like the surface around them. With their own slopes the
+        // sun would turn half of them black and the other half invisible.
+        const inner = clampTo(place, body.from, body.to, round);
+        const out = place.map((c, k) => c - inner[k]);
+        const length = Math.hypot(...out);
+        // How deep the point lies in a joint; the outside of the body has depth 0.
+        const depth = Math.max(0, round - length);
+        depths.push(depth);
+        const beside = Math.min(...[u, v].map((k) => Math.min(
+          from[k] - body.from[k] > 0.001 ? sharp[k] - from[k] : 1,
+          body.to[k] - to[k] > 0.001 ? to[k] - sharp[k] : 1)));
+        shade.push(depth > r * 0.95 ? 0.5 : depth > r * 0.2 ? 0.74 : beside < r * 1.1 ? 1.05 : 1);
+        const flat = [0, 0, 0];
+        flat[axis] = 1;
+        normals.push(...(length > 1e-6 ? out.map((c) => c / length) : flat));
+      }
+      const [n, m] = [stops[u].length, stops[v].length];
+      for (let j = 0; j < m - 1; j++) for (let i = 0; i < n - 1; i++) {
+        const a = base + j * n + i;
+        // Nobody sees the sides of a block deep inside its joints.
+        if (Math.min(depths[a], depths[a + 1], depths[a + n], depths[a + n + 1]) > r * 1.2) continue;
+        index.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
+      }
+    }
+  }
+  const used = [...new Set(index)];
+  const slot = new Map(used.map((i, k) => [i, k]));
+  const pick = (list) => used.flatMap((i) => list.slice(i * 3, i * 3 + 3));
+  const g = rawGeometry(pick(positions), pick(normals), index.map((i) => slot.get(i)));
+  g.userData.shade = used.map((i) => shade[i]);
+  return g;
+}
+
 // Averages normals of vertices that share a position (sphere seams and poles).
 export function smoothSeams(g) {
   const p = g.attributes.position;

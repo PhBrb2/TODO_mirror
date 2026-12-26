@@ -1,7 +1,6 @@
 import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
-import { renderBalances } from "./app-ui.js";
-import { showToast } from "./app-ui.js";
+import { closeUndo, renderBalances, showToast, showUndo } from "./app-ui.js";
 import { render } from "./app-list.js";
 import { buildSelect } from "./app-util.js";
 import { exportBackupFile, isNative, notificationPermissionStatus, openNotificationSettings } from "./native-bridge.js";
@@ -32,6 +31,11 @@ function itemCostLabel(item) {
   return item.costCoins > 0 ? `${item.costCoins} ${ICONS.coin}` : `${item.costGems} ${ICONS.gem}`;
 }
 
+function shopEmoji(item) {
+  if (item.id !== Game.COMPANION_ITEM_ID) return item.emoji;
+  return Game.COMPANIONS.find((companion) => companion.id === Game.state.companion).emoji;
+}
+
 function shopItemNode(item, onBuy) {
   const card = document.createElement("div");
   card.className = "shop-item";
@@ -41,7 +45,7 @@ function shopItemNode(item, onBuy) {
 
   const emoji = document.createElement("div");
   emoji.className = "item-emoji";
-  emoji.textContent = item.emoji;
+  emoji.textContent = shopEmoji(item);
   const name = document.createElement("div");
   name.className = "item-name";
   name.textContent = item.name;
@@ -69,7 +73,35 @@ function shopItemNode(item, onBuy) {
     buy.addEventListener("click", () => onBuy(item));
     card.appendChild(buy);
   }
+  if (item.id === Game.COMPANION_ITEM_ID) {
+    card.appendChild(companionPicker(emoji));
+  }
   return card;
+}
+
+// Cat or dog? Can be changed at any time, also before buying.
+function companionPicker(emoji) {
+  const picker = document.createElement("div");
+  picker.className = "companion-picker";
+  picker.setAttribute("role", "group");
+  picker.setAttribute("aria-label", "Companion");
+  const choices = Game.COMPANIONS.map((companion) => {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.textContent = companion.name;
+    choice.addEventListener("click", () => {
+      Game.setCompanion(companion.id);
+      emoji.textContent = companion.emoji;
+      update();
+    });
+    picker.appendChild(choice);
+    return { companion, choice };
+  });
+  const update = () => choices.forEach(({ companion, choice }) => {
+    choice.setAttribute("aria-pressed", String(companion.id === Game.state.companion));
+  });
+  update();
+  return picker;
 }
 
 function streakFreezeNode(ctx) {
@@ -164,22 +196,63 @@ function iceAgeNode(ctx) {
   return card;
 }
 
+function canBuyNow(item) {
+  return !Game.itemIsOwned(item.id) && Game.itemIsUnlockable(item)
+    && Game.state.coins >= item.costCoins && Game.state.gems >= item.costGems;
+}
+
+const ALL_FILTER = { id: "all", label: "All", test: () => true };
+const SHOP_FILTERS = [
+  ALL_FILTER,
+  { id: "affordable", label: `${ICONS.coin} Can buy now`, test: canBuyNow },
+  ...Game.SHOP_CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.name}`, test: (item) => item.category === c.id })),
+];
+
+// The filter chips that lead to something on this tab, with the number of items.
+function renderShopFilters(ctx, items) {
+  const { shopFilters } = AppUI.els;
+  const left = shopFilters.scrollLeft;
+  shopFilters.innerHTML = "";
+  for (const filter of SHOP_FILTERS) {
+    if (ctx.shopTab === "owned" && filter.id === "affordable") continue;
+    const count = items.filter(filter.test).length;
+    if (count === 0 && filter.id !== ctx.shopFilter && filter.id !== "affordable") continue;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.dataset.filter = filter.id;
+    chip.textContent = `${filter.label} ${count}`;
+    chip.setAttribute("aria-pressed", String(filter.id === ctx.shopFilter));
+    chip.addEventListener("click", () => {
+      ctx.shopFilter = filter.id;
+      renderShop(ctx);
+      AppUI.els.shopContent.scrollTop = 0;
+    });
+    shopFilters.appendChild(chip);
+  }
+  shopFilters.scrollLeft = left;
+}
+
 function renderShop(ctx) {
   const { shopContent } = AppUI.els;
   shopContent.innerHTML = "";
-  if (ctx.shopTab === "shop") {
+  if (ctx.shopTab === "shop" && ctx.shopFilter === "all") {
     shopContent.appendChild(streakFreezeNode(ctx));
     shopContent.appendChild(iceAgeNode(ctx));
   }
-  const items = ctx.shopTab === "shop"
+  const onTab = ctx.shopTab === "shop"
     ? Game.SHOP_ITEMS
     : Game.SHOP_ITEMS.filter((it) => Game.itemIsOwned(it.id));
-  if (ctx.shopTab === "owned" && items.length === 0) {
+  renderShopFilters(ctx, onTab);
+  const items = onTab.filter(SHOP_FILTERS.find((f) => f.id === ctx.shopFilter).test);
+  // What is already owned goes last; the rest stays in order of level.
+  if (ctx.shopTab === "shop") {
+    items.sort((a, b) => Game.itemIsOwned(a.id) - Game.itemIsOwned(b.id) || a.minLevel - b.minLevel);
+  }
+  if (items.length === 0) {
     const empty = document.createElement("p");
     empty.className = "shop-empty";
-    empty.textContent = "Nothing owned yet " + ICONS.emDash + " complete tasks to earn rewards!";
+    empty.textContent = "Nothing you can buy right now " + ICONS.emDash + " complete tasks to earn coins!";
     shopContent.appendChild(empty);
-    return;
   }
   for (const item of items) {
     shopContent.appendChild(shopItemNode(item, ctx.onBuy));
@@ -236,6 +309,7 @@ function renderAchievements() {
 
 function setShopTab(ctx, tab) {
   ctx.shopTab = tab;
+  ctx.shopFilter = ALL_FILTER.id;
   AppUI.els.tabShop.classList.toggle("active", tab === "shop");
   AppUI.els.tabOwned.classList.toggle("active", tab === "owned");
   renderShop(ctx);
@@ -382,10 +456,11 @@ function initOverlays() {
   const els = AppUI.els;
   const ctx = {
     shopTab: "shop",
+    shopFilter: ALL_FILTER.id,
     onBuy(item) {
       const result = Game.purchaseItem(item.id);
       if (result.ok) {
-        showToast(`${ICONS.party} ${item.emoji} ${item.name} purchased!`);
+        showToast(`${ICONS.party} ${shopEmoji(item)} ${item.name} purchased!`);
         Game.saveState();
       } else if (result.reason === "coins" || result.reason === "gems") {
         showToast("Not enough coins/gems " + ICONS.brokenHeart);
@@ -481,6 +556,16 @@ function initOverlays() {
     window.location.reload();
   });
 
+  els.arrangeRoomBtn.addEventListener("click", () => {
+    if (!window.Room?.lastInstance) {
+      showToast(`${ICONS.couch} Turn on "Show room" first`);
+      return;
+    }
+    if (window.Room.isExample()) els.exampleRoomBtn.click();
+    closeSettings();
+    showUndo("Room rearranged", Game.rearrangeRoom());
+  });
+
   els.exampleRoomBtn.addEventListener("click", () => {
     if (!window.Room?.lastInstance) {
       showToast(`${ICONS.couch} Turn on "Show room" first`);
@@ -530,6 +615,7 @@ function initOverlays() {
     try {
       const data = JSON.parse(await file.text());
       if (!Game.importState(data)) throw new Error("invalid backup");
+      closeUndo();
       render();
       showToast(ICONS.folder + " Backup imported");
     } catch {

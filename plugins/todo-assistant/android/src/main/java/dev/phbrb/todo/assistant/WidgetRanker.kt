@@ -8,7 +8,8 @@ import org.mozilla.javascript.ScriptableObject
 /**
  * Runs the bundled game logic (assets/game-bundle.js, generated from docs/game-*.js
  * by scripts/build-game-bundle.mjs) in Rhino, so the widget can recompute the
- * current highlight ranking natively while the app is closed.
+ * current highlight ranking natively while the app is closed, and so a firing
+ * deadline notification can be checked against the current state.
  */
 object WidgetRanker {
     private const val TAG = "WidgetRanker"
@@ -38,8 +39,31 @@ object WidgetRanker {
         })()
     """
 
+    private const val CHECK_NOTIFICATIONS = """
+        (function () {
+            var saved = GameBundle.loadState();
+            if (saved) Object.assign(GameBundle.state, saved);
+            return JSON.stringify(GameBundle.checkNotifications(JSON.parse(DUE_JSON), NOW_MS));
+        })()
+    """
+
     /** @return widget payload JSON array string, or null on failure */
-    fun computeWidgetJson(context: Context, stateJson: String): String? {
+    fun computeWidgetJson(context: Context, stateJson: String): String? =
+        evaluate(context, stateJson, COMPUTE)
+
+    /**
+     * Runs checkNotifications() (docs/game-notifications.js) on the mirrored state.
+     * @return `{show, upcoming}` JSON string, or null on failure
+     */
+    fun checkNotifications(context: Context, stateJson: String, dueJson: String, now: Long): String? =
+        evaluate(context, stateJson, CHECK_NOTIFICATIONS, mapOf("DUE_JSON" to dueJson, "NOW_MS" to now.toDouble()))
+
+    private fun evaluate(
+        context: Context,
+        stateJson: String,
+        script: String,
+        inputs: Map<String, Any> = emptyMap(),
+    ): String? {
         val bundle = try {
             context.assets.open("game-bundle.js").readBytes().toString(Charsets.UTF_8)
         } catch (e: Exception) {
@@ -48,14 +72,17 @@ object WidgetRanker {
         }
         val cx = RhinoContext.enter()
         return try {
+            // Interpreted mode: Android can not load the JVM bytecode Rhino generates by default.
+            cx.optimizationLevel = -1
             cx.languageVersion = RhinoContext.VERSION_ES6
             val scope = cx.initStandardObjects()
             ScriptableObject.putProperty(scope, "MIRROR_JSON", stateJson)
+            inputs.forEach { (name, value) -> ScriptableObject.putProperty(scope, name, value) }
             cx.evaluateString(scope, SHIM, "shim.js", 1, null)
             cx.evaluateString(scope, bundle, "game-bundle.js", 1, null)
-            RhinoContext.toString(cx.evaluateString(scope, COMPUTE, "compute.js", 1, null))
+            RhinoContext.toString(cx.evaluateString(scope, script, "compute.js", 1, null))
         } catch (e: Exception) {
-            Log.e(TAG, "highlight recompute failed", e)
+            Log.e(TAG, "evaluating the game bundle failed", e)
             null
         } finally {
             RhinoContext.exit()

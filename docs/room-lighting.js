@@ -15,6 +15,7 @@ const TILE = 512;
 // The way the sunlight travels.
 const SUN_DIRECTION = new THREE.Vector3(1, -0.72, -0.72).normalize();
 export const OCCLUDER_LAYER = 1;
+const COMPANION_SPHERES = 8;
 
 function domeDirections() {
   const list = [];
@@ -37,8 +38,31 @@ varying vec3 vRoomPosition;
 varying vec3 vRoomNormal;
 varying vec3 vSurface;
 varying vec3 vGrain;
+uniform vec4 uCompanion[${COMPANION_SPHERES}];
+uniform float uCompanionShade;
+float companionSun = 1.0;
 
 ${TEXTURE_GLSL}
+// The pet moves all the time, so it is left out of the shadow maps. A few spheres
+// stand for it: how much of the sky they cover, and whether they block the sun.
+float companionSky(vec3 position, vec3 normal) {
+  float open = 1.0;
+  float sunny = 1.0;
+  vec3 toSun = vec3(${SUN_DIRECTION.toArray().map((v) => (-v).toFixed(5)).join(", ")});
+  for (int i = 0; i < ${COMPANION_SPHERES}; i++) {
+    vec3 to = uCompanion[i].xyz - position;
+    float r = max(uCompanion[i].w, 0.0001);
+    float squared = max(dot(to, to), r * r);
+    float facing = max(0.0, dot(normal, to) / sqrt(squared));
+    open *= 1.0 - 0.85 * facing * r * r / squared;
+    float along = dot(to, toSun);
+    float beside = sqrt(max(0.0, dot(to, to) - along * along));
+    sunny *= 1.0 - step(0.0, along) * (1.0 - smoothstep(r * 0.72, r * 1.12 + along * 0.05, beside));
+  }
+  companionSun = mix(1.0, sunny, uCompanionShade);
+  return mix(1.0, open, uCompanionShade);
+}
+
 vec3 roomAmbient(vec3 position, vec3 normal) {
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 origin = position + normal * 0.07;
@@ -71,6 +95,37 @@ vec3 roomAmbient(vec3 position, vec3 normal) {
 }
 `;
 
+// The sun is the only directional light.
+const SUN_CHUNK = THREE.ShaderChunk.lights_pars_begin.replace("light.color = directionalLight.color;", "light.color = directionalLight.color * companionSun;");
+
+// Turns the material into one for layers of fur: moves each layer outwards and
+// keeps only the hairs, which get thinner towards their tips.
+function addFur(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>
+attribute float fur;
+attribute float layer;
+varying float vLayer;`)
+    .replace("#include <begin_vertex>", `#include <begin_vertex>
+vLayer = layer;
+// Combed backwards and down, more so at the tips.
+transformed += fur * layer * normalize(normal + vec3(0.0, -0.45, -0.35) * layer);`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>
+varying float vLayer;`)
+    .replace("#include <color_fragment>", `// Hairs finer than the pixels blend into soft tufts.
+float furPixel = max(length(dFdx(vGrain)), length(dFdy(vGrain)));
+float tufts = roomNoise(vGrain * 27.0);
+float hairs = roomNoise(vGrain * 74.0);
+float strand = mix(tufts, tufts * 0.45 + hairs * 0.55, smoothstep(0.013, 0.005, furPixel));
+float hairEdge = 0.10 + 6.0 * min(furPixel, 0.03);
+float hair = smoothstep(-hairEdge, hairEdge, strand - (0.20 + 0.52 * vLayer));
+if (hair < 0.06) discard;
+#include <color_fragment>
+diffuseColor.rgb *= 0.86 + 0.20 * vLayer;
+diffuseColor.a = hair;`);
+}
+
 export function createLighting(renderer, scene) {
   const depth = new THREE.DepthTexture(TILE * GRID, TILE * GRID, THREE.UnsignedShortType);
   depth.compareFunction = THREE.LessEqualCompare;
@@ -86,7 +141,8 @@ export function createLighting(renderer, scene) {
   const rows = [];
   for (let i = 0; i < DOME_SAMPLES * 3; i++) rows.push(new THREE.Vector4());
   const uniforms = { uDomeMap: { value: depth }, uDomeRows: { value: rows }, uWindTime: { value: 0 },
-    uDomeStep: { value: 1 } };
+    uDomeStep: { value: 1 },
+    uCompanion: { value: Array.from({ length: COMPANION_SPHERES }, () => new THREE.Vector4(0, -100, 0, 0)) } };
   const occluder = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const camera = new THREE.OrthographicCamera();
   camera.layers.set(OCCLUDER_LAYER);
@@ -193,6 +249,8 @@ export function createLighting(renderer, scene) {
   }
 
   return {
+    // Spheres (x, y, z, radius) that stand for the pet.
+    companion: uniforms.uCompanion.value,
     // Marks the lighting as outdated; it is redrawn by update().
     invalidate(bounds) {
       if (bounds) box.copy(bounds);
@@ -248,16 +306,25 @@ export function createLighting(renderer, scene) {
       });
     },
     // Material for baked models. Each call has its own highlight colour but
-    // they all share one compiled program.
-    createMaterial() {
+    // they all share one compiled program. companion: for the pet itself, which must
+    // not lie in its own shadow.
+    createMaterial({ companion = false, fur = false } = {}) {
       const glow = { value: new THREE.Color(0, 0, 0) };
       const wind = { value: new THREE.Vector3() };
       const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, shadowSide: THREE.FrontSide });
       material.userData.glow = glow.value;
       material.userData.wind = wind.value;
-      material.customProgramCacheKey = () => "room-surface";
+      material.customProgramCacheKey = () => (fur ? "room-fur" : "room-surface");
+      if (fur) {
+        // Soft edges for the hairs. The picture itself must stay opaque, so the alpha
+        // is used for the coverage only and not written.
+        Object.assign(material, {
+          alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
+          blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+        });
+      }
       material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms, { uGlow: glow, uWind: wind });
+        Object.assign(shader.uniforms, uniforms, { uGlow: glow, uWind: wind, uCompanionShade: { value: companion ? 0 : 1 } });
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", `#include <common>
 attribute vec4 surface;
@@ -288,7 +355,7 @@ vGrain = grain;`);
 vec3 roomNormal = normalize(vRoomNormal);
 int kind = int(vSurface.z + 0.5);
 float relief = 0.0;
-if (kind >= ${TEXTURE.floor}) roomNormal = tileSurface(vRoomPosition, roomNormal, kind == ${TEXTURE.wall}, diffuseColor.rgb);
+if (kind >= ${TEXTURE.floor}) roomNormal = blockSurface(vRoomPosition, vGrain, roomNormal, kind == ${TEXTURE.wall}, diffuseColor.rgb);
 else relief = partSurface(kind, vGrain, diffuseColor.rgb);
 roomNormal = bendNormal(vRoomPosition, roomNormal, relief);`)
           .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(roomNormal, 0.0)).xyz);")
@@ -298,8 +365,16 @@ roomNormal = bendNormal(vRoomPosition, roomNormal, relief);`)
   float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(vNormal)), 0.0, 1.0), 2.5);
   totalEmissiveRadiance += uGlow * (0.18 + rim);
 }`)
-          .replace("#include <lights_fragment_end>", `irradiance += PI * roomAmbient(vRoomPosition, roomNormal);
+          .replace("#include <lights_pars_begin>", SUN_CHUNK)
+          .replace("#include <lights_fragment_begin>", `float companionOpen = companionSky(vRoomPosition, normalize(vRoomNormal));
+#include <lights_fragment_begin>`)
+          .replace("#include <lights_fragment_end>", `irradiance += PI * roomAmbient(vRoomPosition, roomNormal) * companionOpen;
 #include <lights_fragment_end>`);
+        if (fur) {
+          addFur(shader);
+          // Its many layers are too soft anyway to show every direction of the light.
+          shader.uniforms.uDomeStep = { get value() { return Math.max(3, uniforms.uDomeStep.value); } };
+        }
       };
       return material;
     },

@@ -18,4 +18,6 @@ object MirrorKeys {
     val STATE_JSON = stringPreferencesKey("stateJson")
     /** Compact precomputed widget payload: JSON array of {title}. */
     val WIDGET_JSON = stringPreferencesKey("widgetJson")
+    /** Scheduled deadline notifications: JSON array of {taskId, title, deadline, fireAt}. */
+    val NOTIFICATIONS_JSON = stringPreferencesKey("notificationsJson")
 }

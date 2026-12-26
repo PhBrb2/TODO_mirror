@@ -1,4 +1,5 @@
 import { addTask, highlightTasks, sortHighlights } from "./game-tasks.js";
+import { upcomingNotifications } from "./game-notifications.js";
 import { exportState } from "./game-state.js";
 import { HIGHLIGHT_COUNT, importanceColor } from "./game-constants.js";
 import { ICONS } from "./game-icons.js";
@@ -30,7 +31,7 @@ function mirrorStateToNative(stateJson) {
     const widget = JSON.stringify(
       sortHighlights(highlightTasks()).slice(0, WIDGET_MAX_ITEMS).map((t) => ({ title: t.title, difficulty: t.difficulty ?? null, fun: t.fun === true, importance: t.importance ?? null, impColor: importanceColor(t.importance ?? 3) }))
     );
-    plugin.mirrorState({ state: stateJson, widget });
+    plugin.mirrorState({ state: stateJson, widget, notifications: JSON.stringify(upcomingNotifications()) });
   } catch {
     // not running inside the Android app
   }

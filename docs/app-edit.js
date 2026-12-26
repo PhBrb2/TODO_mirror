@@ -1,8 +1,8 @@
 import * as Game from "./game.js";
 import { buildRuleSection, buildScheduleControls, scheduleShowsTimeOfDay } from "./app-form.js";
 import { AppUI } from "./app-state.js";
-import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createTimeLimitField, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
-import { funToggleCelebration, showToast } from "./app-ui.js";
+import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createNotifyField, createTimeLimitField, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
+import { funToggleCelebration, showToast, warnAboutNotification } from "./app-ui.js";
 import { render } from "./app-list.js";
 import { ICONS } from "./game-icons.js";
 
@@ -177,7 +177,7 @@ function promptDifficultyRating(task) {
   }));
 }
 
-function buildEditSelectors(task, importance, funToggle, diff, rep, scheduleArea, timeLimit) {
+function buildEditSelectors(task, importance, funToggle, diff, rep, scheduleArea, timeLimit, notifyField) {
   const selectors = document.createElement("div");
   selectors.className = "edit-selectors";
   // Fun toggle gets its own row above the selector row, left-aligned and
@@ -207,6 +207,7 @@ function buildEditSelectors(task, importance, funToggle, diff, rep, scheduleArea
   selectors.appendChild(timeRow);
   if (scheduleArea.resetSection) selectors.appendChild(scheduleArea.resetSection.el);
   if (scheduleArea.ignoreSection) selectors.appendChild(scheduleArea.ignoreSection.el);
+  selectors.appendChild(notifyField.el);
   selectors.appendChild(timeLimitRow);
   return selectors;
 }
@@ -321,6 +322,7 @@ function refreshEditSchedule(task, edit) {
   const { rep, scheduleArea } = edit;
   const repeat = edit.funOn ? "none" : rep.value;
   scheduleArea.repeat = repeat;
+  edit.notifyField.el.classList.toggle("hidden", edit.funOn || repeat === "manual"); // these never have a deadline
   if (scheduleArea.dueAt) scheduleArea.scheduleValues.repeatTime = scheduleArea.dueAt.read();
   Object.assign(scheduleArea.scheduleValues, readScheduleValues(scheduleArea.schedule.read));
   scheduleArea.scheduleWrap.innerHTML = "";
@@ -385,6 +387,7 @@ function saveEditRow(task, edit) {
     importance: Number(edit.importance.value) || 0,
     fun: edit.funOn === true,
     timeLimit: timeLimit.read(),
+    notifyBeforeMs: isFun || repeat === "manual" ? null : edit.notifyField.read(),
     ...readScheduleValues(scheduleArea.schedule.read),
   };
   if (scheduleArea.dueAt) {
@@ -421,7 +424,9 @@ function saveEditRow(task, edit) {
   }
   updates.difficulty = diff.value; // fun tasks may carry a difficulty (reward stays fixed)
   clearEditing();
+  const before = `${task.deadline}|${task.notifyBeforeMs}`;
   Game.editTask(task.id, updates);
+  if (`${task.deadline}|${task.notifyBeforeMs}` !== before) warnAboutNotification(task);
 }
 
 function openEditRow(task) {
@@ -435,6 +440,7 @@ function openEditRow(task) {
     diff: createWheel(DIFFICULTY_OPTIONS, task.difficulty ?? "easy", "Difficulty", null, true),
     rep: createWheel(REPEAT_OPTIONS, task.repeat, "Repeat", null, true),
     timeLimit: createTimeLimitField(task.timeLimit || 0, { enabled: task.timeLimit > 0, compact: true }),
+    notifyField: createNotifyField(task.notifyBeforeMs, { compact: true }),
     scheduleArea: null,
     titleInput: null,
   };
@@ -451,7 +457,7 @@ function openEditRow(task) {
   edit.rep = createWheel(REPEAT_OPTIONS, task.repeat, "Repeat", onChange, true);
   edit.scheduleArea = buildEditScheduleArea(task);
 
-  const selectors = buildEditSelectors(task, edit.importance, edit.funToggle, edit.diff, edit.rep, edit.scheduleArea, edit.timeLimit);
+  const selectors = buildEditSelectors(task, edit.importance, edit.funToggle, edit.diff, edit.rep, edit.scheduleArea, edit.timeLimit, edit.notifyField);
 
   updateEditWheelsEnabled(task, edit);
   refreshEditSchedule(task, edit);

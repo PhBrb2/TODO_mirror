@@ -1,5 +1,4 @@
-import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, ICE_AGE_OPTIONS, SHOP_ITEMS, STREAK_FREEZE_GEM_COST } from "./game-constants.js";
-import { ITEMS } from "./room-layout.js";
+import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, COMPANIONS, GROWTH, ICE_AGE_OPTIONS, SEEDLING, SHOP_ITEMS, STREAK_FREEZE_GEM_COST } from "./game-constants.js";
 import { levelFromXp } from "./game-progression.js";
 import { announceAchievements, earnChest, trackAchievement } from "./game-rewards.js";
 import { emitRender, emitToast, itemIsOwned, normalizePlaced, saveState, state } from "./game-state.js";
@@ -46,6 +45,7 @@ function purchaseItem(id) {
   state.coins -= item.costCoins;
   state.gems -= item.costGems;
   state.ownedItems.push(id);
+  if (GROWTH[id]) state.plants[id] = { at: Date.now(), tasks: state.achievements.stats.totalCompleted };
   state.achievements.stats.coinsSpent += item.costCoins;
   state.achievements.stats.itemsBought += 1;
   defaultPlaceItem(id);
@@ -53,6 +53,23 @@ function purchaseItem(id) {
   announceAchievements(trackAchievement({}));
   saveState();
   return { ok: true };
+}
+
+// How far a plant has grown, from SEEDLING to 1.
+function plantGrowth(id) {
+  const plant = state.plants[id];
+  if (!plant) return SEEDLING;
+  const days = Math.max(0, Date.now() - plant.at) / 86400000;
+  const tasks = Math.max(0, state.achievements.stats.totalCompleted - plant.tasks);
+  return Math.min(1, SEEDLING + (1 - SEEDLING) * (days / GROWTH[id].days + tasks / GROWTH[id].tasks));
+}
+
+// Cat or dog: which of them the companion is.
+function setCompanion(id) {
+  if (!COMPANIONS.some((c) => c.id === id) || state.companion === id) return;
+  state.companion = id;
+  saveState();
+  emitRender();
 }
 
 function itemPlacement(itemId) {
@@ -64,18 +81,45 @@ function defaultPlaceItem(id) {
   state.placedItems.push(normalizePlaced(id, null));
 }
 
+// Remembers where the room has put things, so that it need not think again next time.
+function keepAutoSpots(layout, size) {
+  if (!state.placedItems.some((p) => layout[p.itemId] && (!p.spot || (p.auto && p.auto !== size)))) return;
+  state.placedItems = state.placedItems.map((p) => (layout[p.itemId] && (!p.spot || p.auto) ? normalizePlaced(p.itemId, layout[p.itemId], size) : p));
+  saveState();
+}
+
+// Arranges the whole room anew, in another way each time. Returns a function that
+// undoes it.
+function rearrangeRoom() {
+  const before = { placedItems: state.placedItems, roomSeed: state.roomSeed };
+  // The first time shows the standard arrangement, unless the room has it already.
+  if (state.placedItems.every((p) => !p.spot || p.auto)) state.roomSeed += 1;
+  state.placedItems = state.placedItems.map((p) => normalizePlaced(p.itemId, null));
+  saveState();
+  emitRender();
+  return () => {
+    const bought = state.placedItems.filter((p) => !before.placedItems.some((b) => b.itemId === p.itemId));
+    state.placedItems = [...before.placedItems, ...bought];
+    state.roomSeed = before.roomSeed;
+    saveState();
+    emitRender();
+  };
+}
+
 // The player moved or turned `itemId`. `layout` holds the current spot of every
-// item in the room, so that all of them stay where the player sees them.
-function moveRoomItem(itemId, layout) {
+// item in a room of that size. All others stay where the player sees them, until
+// the room grows or something new makes another spot much better.
+function moveRoomItem(itemId, layout, size) {
   if (!itemPlacement(itemId)) return { ok: false, reason: "not owned" };
   state.placedItems = state.placedItems.map((p) => {
     const spot = layout[p.itemId];
-    if (!spot || (!p.spot && p.itemId !== itemId && ITEMS[p.itemId].spots.includes(spot))) return p;
-    return normalizePlaced(p.itemId, spot);
+    if (!spot) return p;
+    if (p.itemId === itemId) return normalizePlaced(itemId, spot);
+    return p.spot && !p.auto ? p : normalizePlaced(p.itemId, spot, size);
   });
   announceAchievements(trackAchievement({ itemMoves: state.achievements.stats.itemMoves + 1 }));
   saveState();
   return { ok: true };
 }
 
-export { buyIceAge, buyStreakFreeze, defaultPlaceItem, itemIsUnlockable, itemPlacement, moveRoomItem, purchaseItem, shopItemById };
+export { buyIceAge, buyStreakFreeze, defaultPlaceItem, itemIsUnlockable, itemPlacement, keepAutoSpots, moveRoomItem, plantGrowth, purchaseItem, rearrangeRoom, setCompanion, shopItemById };

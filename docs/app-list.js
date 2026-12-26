@@ -4,7 +4,7 @@ import { celebrateGoal } from "./goal-celebration.js";
 import { activateEdit, buildEditControlsRow, buildTitleInput, clearEditing, editingSubtaskOf, openEditRow, openSubtaskEdit } from "./app-edit.js";
 import { openHighlightScoreDetails } from "./app-info.js";
 import { AppUI } from "./app-state.js";
-import { renderBalances, vibrateForReward } from "./app-ui.js";
+import { renderBalances, showUndo, vibrateForReward } from "./app-ui.js";
 import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 
@@ -22,13 +22,15 @@ async function deleteTaskWithConfirm(task) {
     );
     if (!ok) return;
   }
-  Game.deleteTask(task.id);
+  showUndo(`Deleted "${task.title}"`, Game.deleteTask(task.id));
 }
 
 async function deleteGroupWithConfirm(group) {
   const memberCount = Game.state.tasks.filter((t) => t.groupId === group.id).length;
+  const remove = (deleteMembers) =>
+    showUndo(`Deleted group "${group.title}"`, Game.deleteGroup(group.id, deleteMembers));
   if (memberCount === 0) {
-    Game.deleteGroup(group.id, false);
+    remove(false);
     return;
   }
   const choice = await ConfirmDialog.choices(
@@ -39,8 +41,8 @@ async function deleteGroupWithConfirm(group) {
       { label: "Delete grouped tasks", value: "deleteAll", className: "confirm-ok" },
     ]
   );
-  if (choice === "deleteAll") Game.deleteGroup(group.id, true);
-  else if (choice === "keep") Game.deleteGroup(group.id, false);
+  if (choice === "deleteAll") remove(true);
+  else if (choice === "keep") remove(false);
 }
 
 function taskCheckbox(li, task) {
@@ -136,6 +138,7 @@ function taskMetaNode(task) {
     const dl = document.createElement("span");
     const neutral = task.deadlineEnabled === false && task.repeat !== "none";
     dl.className = "badge deadline" + (neutral ? " reset" : (task.deadline < Date.now() ? " overdue" : ""));
+    if (Number.isFinite(task.notifyBeforeMs) && Game.hasActiveDeadline(task)) dl.dataset.bell = ICONS.bell + " ";
     dl.dataset.taskId = task.id;
     dl.textContent = neutral ? formatResetIn(task.deadline) : formatDeadline(task.deadline);
     meta.appendChild(dl);
@@ -230,7 +233,7 @@ function subtaskRow(task, st, parentLocked, chainInfo = null, chainUi = null) {
   const stDel = document.createElement("button");
   stDel.className = "task-delete subtask-delete";
   stDel.textContent = ICONS.x;
-  armDeleteButton(stDel, () => Game.deleteSubtask(task, st.id));
+  armDeleteButton(stDel, () => showUndo(`Deleted "${st.title}"`, Game.deleteSubtask(task, st.id)));
   subtaskDraggable(row, task, st);
   row.appendChild(subtaskCheckbox(row, task, st, stLocked, parentLocked));
   row.appendChild(stTitle);
@@ -331,7 +334,10 @@ function taskActionsNode(task) {
   pin.addEventListener("click", () => Game.editTask(task.id, { pinned: !task.pinned }));
 
   const del = document.createElement("button");
+  del.type = "button";
   del.className = "task-delete";
+  del.title = "Delete task (tap twice)";
+  del.setAttribute("aria-label", `Delete ${task.title}`);
   del.textContent = ICONS.x;
   armDeleteButton(del, () => deleteTaskWithConfirm(task));
 
@@ -350,16 +356,10 @@ function taskActionsNode(task) {
   info.setAttribute("aria-label", `Explain Highlight score for ${task.title}`);
   info.addEventListener("click", () => openHighlightScoreDetails(task, info));
 
-  const editGroup = document.createElement("div");
-  editGroup.className = "task-edit-group";
-  editGroup.append(info, edit);
-
   const actions = document.createElement("div");
   const editingThis = E.taskId === task.id || editingSubtaskOf(task);
   actions.className = "task-actions" + (editingThis ? " hidden" : "");
-  actions.appendChild(pin);
-  actions.appendChild(editGroup);
-  actions.appendChild(del);
+  actions.append(info, edit, pin, del);
 
   // The Start button lives outside .task-actions so it stays visible even
   // when the action buttons are hidden (body.actions-hidden / edit mode).
@@ -474,7 +474,7 @@ function tasksForTab() {
 }
 
 // Rebuild the tab row: Highlight / Todo / Fun, one tab per group (with a
-// delete x in edit mode), then the "+" button. The edit (pencil) button sits
+// rename pencil and a delete x in edit mode), then the "+" button. The edit (pencil) button sits
 // outside the scroll container in index.html.
 function renderTabs() {
   const row = AppUI.els.tabsRowEl || document.getElementById("task-tabs-row");
@@ -494,6 +494,13 @@ function renderTabs() {
     b.dataset.tab = "group:" + g.id;
     b.textContent = g.title;
     b.title = "Group: " + g.title + " - drag a task here to move it into this group";
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.className = "group-rename";
+    rename.dataset.renameGroup = String(g.id);
+    rename.textContent = ICONS.pencil;
+    rename.title = "Rename group";
+    rename.setAttribute("aria-label", "Rename group " + g.title);
     const del = document.createElement("button");
     del.type = "button";
     del.className = "group-del";
@@ -501,8 +508,7 @@ function renderTabs() {
     del.textContent = "×";
     del.title = "Delete group";
     del.setAttribute("aria-label", "Delete group " + g.title);
-    wrap.appendChild(b);
-    wrap.appendChild(del);
+    wrap.append(b, rename, del);
     row.appendChild(wrap);
   }
   for (const b of row.querySelectorAll("button[data-tab]")) {

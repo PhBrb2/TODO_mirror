@@ -1,6 +1,7 @@
 package dev.phbrb.todo.assistant
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -8,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -20,6 +22,14 @@ class WidgetRecomputeWorker(context: Context, params: WorkerParameters) : Corout
 
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // Safety net for alarms lost to a reboot, an app update or a force stop.
+        try {
+            DeadlineNotifier.check(ctx)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("WidgetRecomputeWorker", "notification check failed", e)
+        }
         val stateJson = ctx.mirrorDataStore.data.first()[MirrorKeys.STATE_JSON] ?: return Result.success()
         val widgetJson = WidgetRanker.computeWidgetJson(ctx, stateJson) ?: return Result.success()
         ctx.mirrorDataStore.updateData { prefs ->

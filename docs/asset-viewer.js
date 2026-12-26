@@ -11,7 +11,7 @@ import { ICONS } from "./game-icons.js";
   "use strict";
 
   const STORAGE_KEY = "todo-asset-viewer-exclusions";
-  const MANIFEST_VERSION = 11;
+  const MANIFEST_VERSION = 12;
   const BG_COLOR = 0xf2e2cf;
   const GRID_COLOR = 0xd9c3a5;
 

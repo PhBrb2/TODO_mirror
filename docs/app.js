@@ -1,7 +1,9 @@
 import { initForm, updateCreateFormMode } from "./app-form.js";
+import { initAddPanel } from "./app-add.js";
+import { initBin } from "./app-bin.js";
 import { deleteGroupWithConfirm, render, spawnBoostSparkle, spawnGoalSparkles, updateLiveClocks } from "./app-list.js";
 import { promptDifficultyRating } from "./app-edit.js";
-import { funToggleCelebration, showToast } from "./app-ui.js";
+import { closeUndo, funToggleCelebration, showToast } from "./app-ui.js";
 import { initOverlays, openWeekReview } from "./app-overlays.js";
 import { initInfoOverlay } from "./app-info.js";
 import { initActionsToggle, initUiSheet, setGlobalEditMode } from "./app-sheet.js";
@@ -12,7 +14,7 @@ import { DAILY_GOALS, VERSION } from "./game-constants.js";
 import { rolloverCheckpoints } from "./game-progression.js";
 import { reachedGoalCount } from "./game-rewards.js";
 import { checkRecurringTasks } from "./game-schedule.js";
-import { createGroup, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks } from "./game-tasks.js";
+import { createGroup, renameGroup, ensureBackupReminder, maybeAutoWeekReview, purgeBin, purgeOldCompletedTasks } from "./game-tasks.js";
 import { loadState, resetState, saveState, state, ui } from "./game-state.js";
 import { hydrateIcons } from "./game-icons.js";
 import { ensureNotificationPermission, syncDailyReminder } from "./native-bridge.js";
@@ -28,6 +30,7 @@ if (saved) Object.assign(state, saved);
 rolloverCheckpoints();
 checkRecurringTasks();
 purgeOldCompletedTasks();
+purgeBin();
 ensureBackupReminder();
 
 const dailyGoal = DAILY_GOALS[reachedGoalCount(state.dailyCompleted)] ?? DAILY_GOALS[DAILY_GOALS.length - 1];
@@ -35,7 +38,7 @@ const dailyGoal = DAILY_GOALS[reachedGoalCount(state.dailyCompleted)] ?? DAILY_G
 ensureNotificationPermission().then((granted) => {
   if (granted) syncDailyReminder({ streak: state.firstTaskStreak, dailyCompleted: state.dailyCompleted, dailyGoal });
 });
-setInterval(() => { checkRecurringTasks(); purgeOldCompletedTasks(); ensureBackupReminder(); }, 15000);
+setInterval(() => { checkRecurringTasks(); purgeOldCompletedTasks(); purgeBin(); ensureBackupReminder(); }, 15000);
 setInterval(rolloverCheckpoints, 60000);
 setInterval(updateLiveClocks, 1000);
 setInterval(() => { if (state.boostUntil > Date.now()) spawnBoostSparkle(); }, 150);
@@ -43,6 +46,7 @@ setInterval(spawnGoalSparkles, 200);
 
 AppUI.els.resetBtn.addEventListener("click", () => {
   if (!confirm("Reset ALL data? This can not be undone.")) return;
+  closeUndo();
   resetState();
   saveState();
   render();
@@ -54,6 +58,14 @@ AppUI.els.tabsEl.addEventListener("click", async (e) => {
   if (del) {
     const g = state.groups.find((t) => t.id === Number(del.dataset.delGroup));
     if (g) deleteGroupWithConfirm(g);
+    return;
+  }
+  // Pencil on a group tab (visible in edit mode).
+  const pencil = e.target.closest("[data-rename-group]");
+  if (pencil) {
+    const g = state.groups.find((t) => t.id === Number(pencil.dataset.renameGroup));
+    const name = g ? await promptGroupName("New name for the group:", g.title) : null;
+    if (name !== null) renameGroup(g.id, name);
     return;
   }
   const btn = e.target.closest("button[data-tab]");
@@ -96,8 +108,10 @@ document.getElementById("time-limit-row").appendChild(AppUI.wheels.timeLimit.el)
 
 hydrateIcons();
 initForm();
+initAddPanel();
 initOverlays();
 initInfoOverlay();
+initBin();
 if (maybeAutoWeekReview()) openWeekReview();
 initUiSheet();
 initActionsToggle();

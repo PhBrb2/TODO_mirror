@@ -1,8 +1,9 @@
 // Touch and mouse handling for room items: tap selects, tapping the selected
-// item turns it, dragging the selected item moves it. Everything else is left to
+// item turns it, dragging the selected item moves it. Items that do something when
+// they are tapped are turned with a double tap instead. Everything else is left to
 // the camera controls.
 import * as THREE from "three";
-import { ITEMS, rotateOffset, snapFloor, snapSurface, snapWall, spotIsFree, spotTransform } from "./room-layout.js";
+import { ITEMS, rotateOffset, snapFloor, snapSill, snapSurface, snapWall, spotIsFree, spotTransform } from "./room-layout.js";
 
 const MIN_DRAG_PX = 6;
 const DOUBLE_TAP_MS = 320;
@@ -19,6 +20,7 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
   let press = null;
   let drag = null;
   let lastBackgroundTap = 0;
+  let lastAct = { id: null, at: 0 }; // the last tap that made an item do something
 
   function aim(ev) {
     const rect = domElement.getBoundingClientRect();
@@ -31,9 +33,9 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
     for (const hit of raycaster.intersectObjects(room.itemGroups(), true)) {
       let node = hit.object;
       while (node && !(node.userData && node.userData.itemId)) node = node.parent;
-      if (node) return node.userData.itemId;
+      if (node) return { id: node.userData.itemId, part: hit.object };
     }
-    return null;
+    return { id: null, part: null };
   }
 
   function hitPlane(normal, constant) {
@@ -63,6 +65,10 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
   function spotAt(id) {
     const def = ITEMS[id];
     const { layout, size } = room;
+    if (def.kind === "sill") {
+      const p = hitPlane(new THREE.Vector3(1, 0, 0), 0);
+      return p ? snapSill(id, p.z, size) : null;
+    }
     if (def.kind === "wall") {
       const onX = hitPlane(new THREE.Vector3(1, 0, 0), 0);
       if (onX && onX.z > 0 && onX.z < size && onX.y > 0) return snapWall(id, "x", onX.z, onX.y, size);
@@ -92,7 +98,7 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
   function startDrag(id) {
     drag = { id, spot: room.layout[id], free: true, offset: { x: 0, z: 0 } };
     const def = ITEMS[id];
-    if (def.kind === "wall" || room.layout[id].on) return;
+    if (room.layout[id].wall || room.layout[id].on) return;
     // Keep the grabbed point under the finger instead of jumping to the centre.
     const p = hitPlane(new THREE.Vector3(0, 1, 0), 0);
     if (p) drag.offset = { x: p.x - room.layout[id].x, z: p.z - room.layout[id].z };
@@ -150,8 +156,8 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
       return;
     }
     if (ev.button) return;
-    const id = itemUnder(ev);
-    press = { id, x: ev.clientX, y: ev.clientY, pointerId: ev.pointerId, moved: false };
+    const { id, part } = itemUnder(ev);
+    press = { id, part, x: ev.clientX, y: ev.clientY, pointerId: ev.pointerId, moved: false };
     if (id && id === selected) setCameraEnabled(false);
   }
 
@@ -173,7 +179,7 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
   function onPointerUp(ev) {
     pointers.delete(ev.pointerId);
     if (!press || ev.pointerId !== press.pointerId) return;
-    const { id, moved } = press;
+    const { id, part, moved } = press;
     press = null;
     setCameraEnabled(true);
     if (drag) {
@@ -188,8 +194,16 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
       lastBackgroundTap = now;
       return;
     }
-    const handled = onItemTap(id);
-    if (handled === "select") select(id);
+    if (id === lastAct.id && ev.timeStamp - lastAct.at < DOUBLE_TAP_MS && !room.layout[id].wall) {
+      lastAct = { id: null, at: 0 };
+      rotate(id);
+      return;
+    }
+    const handled = onItemTap(id, part);
+    if (handled === "select") {
+      select(id);
+      lastAct = { id, at: ev.timeStamp };
+    }
     if (handled) return;
     if (id === selected) rotate(id);
     else select(id);

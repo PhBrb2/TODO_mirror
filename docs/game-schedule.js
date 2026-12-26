@@ -27,15 +27,23 @@ function dayKey(ts) {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
-function fiveMinKey(ts) {
-  return `${dayKey(ts)}-${Math.floor(ts / 300000)}`;
+// A custom repeat has no calendar period, so its key holds the completion time.
+function customKey(ts) {
+  return `at-${ts}`;
+}
+
+// The time in a custom key. Saves from before 0.102.0 hold the number of a
+// 5-minute slot instead ("2026-12-24-5933333"): take the end of that slot.
+function customKeyTime(key) {
+  const n = Number(key.split("-").pop());
+  return key.startsWith("at-") ? n : (n + 1) * 300000 - 1;
 }
 
 const REPEAT_KEY_BUILDERS = {
-  custom: (ts) => fiveMinKey(ts),
+  custom: (ts) => customKey(ts),
   weekly: (ts) => {
     const d = shiftedDate(ts);
-    return `${d.getFullYear()}-W${isoWeek(d)}`;
+    return `${isoWeekYear(d)}-W${isoWeek(d)}`;
   },
   monthly: (ts) => {
     const d = shiftedDate(ts);
@@ -58,14 +66,20 @@ function isoWeek(d) {
   return 1 + Math.round((date - firstThursday) / 604800000);
 }
 
+// The year an ISO week belongs to: that of its Thursday. The days around New
+// Year can belong to a week of the other year.
+function isoWeekYear(d) {
+  const dayNum = (d.getDay() + 6) % 7;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - dayNum + 3).getFullYear();
+}
+
+// Key of the calendar period before the one of ts (not for custom repeats).
 function prevRepeatKey(task, ts) {
   if (task.repeat === "monthly") {
-    const d = new Date(ts);
-    d.setMonth(d.getMonth() - 1);
-    return repeatKey(task, d.getTime());
-  }
-  if (task.repeat === "custom") {
-    return fiveMinKey(ts - (task.repeatCustomMs || CUSTOM_REPEAT_DEFAULT_MS));
+    const d = shiftedDate(ts);
+    // From the 1st: "one month before the 31st" would skip shorter months.
+    const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    return `${prev.getFullYear()}-${prev.getMonth() + 1}`;
   }
   if (task.repeat === "weekly") {
     const d = new Date(ts);
@@ -199,9 +213,31 @@ function nthWeekdayOfMonth(year, month, weekday, first) {
   return new Date(year, month, 1 + offset);
 }
 
+// When a task that was completed at ts opens again.
+function resetAfter(task, ts) {
+  const at = task.resetRule ? nextRuleOccurrence(task.resetRule, ts) : nextOccurrence(task, ts);
+  return at === null ? Infinity : at;
+}
+
+// A custom repeat keeps its streak while the task is done, and for the one
+// period after that in which it is open again.
+function customStreakEnd(task) {
+  const last = customKeyTime(task.streakDayKeys[task.streakDayKeys.length - 1]);
+  const end = resetAfter(task, resetAfter(task, last));
+  const frozenUntil = task.streakFreezeKey ? customKeyTime(task.streakFreezeKey) : 0;
+  return Math.max(end, frozenUntil);
+}
+
+// What a streak freeze used now protects: the missed calendar period, or for a
+// custom repeat the time until the current period ends.
+function streakFreezeKeyFor(task, now) {
+  return task.repeat === "custom" ? customKey(resetAfter(task, now)) : prevRepeatKey(task, now);
+}
+
 function streakHasFailed(task, now) {
   if (state.iceAgeUntil > now) return false;
   if (task.streak === 0 || task.streakDayKeys.length === 0) return false;
+  if (task.repeat === "custom") return now >= customStreakEnd(task);
   const lastKey = task.streakDayKeys[task.streakDayKeys.length - 1];
   const currentKey = repeatKey(task, now);
   if (lastKey === currentKey) return false;
@@ -253,7 +289,7 @@ function checkRecurringTasks() {
     if (streakHasFailed(task, now)) {
       if (state.streakFreezes > 0) {
         state.streakFreezes -= 1;
-        task.streakFreezeKey = prevRepeatKey(task, now);
+        task.streakFreezeKey = streakFreezeKeyFor(task, now);
         emitToast(`${ICONS.flag} Streak freeze used ${ICONS.emDash} "${task.title}" keeps its ${ICONS.fire} ${task.streak} streak`);
       } else {
         task.streak = 0;
@@ -267,7 +303,7 @@ function checkRecurringTasks() {
 
 function isoWeekKey(ts) {
   const d = shiftedDate(ts);
-  return `${d.getFullYear()}-${isoWeek(d)}`;
+  return `${isoWeekYear(d)}-${isoWeek(d)}`;
 }
 
-export { checkRecurringTasks, dayKey, daysInMonth, enabledAtMs, fiveMinKey, ignoreWindow, isIgnored, isoWeek, isoWeekKey, nextDeadlineFor, nextOccurrence, nextTimeOfDay, nthWeekdayOfMonth, prevRepeatKey, randomMultiplier, repeatKey, streakBonus, streakHasFailed, timeOfDayMs };
+export { checkRecurringTasks, dayKey, daysInMonth, enabledAtMs, ignoreWindow, isIgnored, isoWeek, isoWeekKey, nextDeadlineFor, nextOccurrence, nextTimeOfDay, nthWeekdayOfMonth, prevRepeatKey, randomMultiplier, repeatKey, streakBonus, streakHasFailed, timeOfDayMs };

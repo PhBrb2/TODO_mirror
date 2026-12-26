@@ -5,7 +5,7 @@ Curated from 2_EngagemetFeatures.md
 
 #### Currency
 - ~~F1: XP~~
-  - ~~earned from completing task~~ (1/5/12/25 XP for too easy/easy/medium/hard)
+  - ~~earned from completing task~~ (10/50/120/250 XP for too easy/easy/medium/hard; 10x for debugging)
   - ~~can not be spend~~ ~~(XP unlocks shop items at level thresholds)~~
   - unlocks new tiles and items in the shop (which are teased before)
   - ~~items unlock in the shop at level thresholds; tiles (slabs) are added automatically with levels~~ (see Room section)
@@ -29,9 +29,9 @@ Curated from 2_EngagemetFeatures.md
 
 #### Task 
 - ~~F5: Can be created by user~~
-- ~~F83: Tasks can be edited (title, difficulty, repeat, deadline)~~
+- ~~F83: Tasks can be edited (title, importance, fun, difficulty, repeat, deadline, notification, time limit)~~
 - ~~F6: User can select difficulty too easy, easy, medium, hard~~
-- ~~F7: User can select a deadline in hours or as a date~~
+- ~~F7: User can select a deadline as a date and time~~ (repeating tasks: see F87)
 - ~~F8: Option for sub-tasks to break down larger tasks (but not further nested)~~
   - Parent and sub-tasks give the same reward: each finished sub-task pays out its coin/XP reward immediately; parent auto-completes (with its own reward) when all sub-tasks are done
   - Unchecking claws back the exact rewarded amounts (coins, gems, XP, goal/weekly bonuses, earned chest); unchecking a sub-task of a completed parent also un-completes and claws back the parent
@@ -42,8 +42,9 @@ Curated from 2_EngagemetFeatures.md
   - ~~Tasks and subtasks can be chained via hold-and-drag; a chained item is locked until its predecessor is completed~~
   - ~~Chained items stay together in link order, connected by a clickable link~~
 - ~~F13: Option for repeating task: user can select when a task returns~~
-  - Daily, weekly, monthly
-  - MWE test mode: repeat every 5 minutes
+  - ~~Daily, weekly, monthly, custom interval (days/hours/minutes)~~
+  - ~~Manual: stays completed until the user re-enables it, without claw back~~
+  - ~~Weekly/monthly: separate rules for deadline and reset (fixed day + time, or time after completion); weekly also has an ignore rule (from a fixed day + time until the next reset)~~
   - Completed repeating tasks become available again after their interval elapses
   - ~~F14: Repetitive tasks display a streak, how many times in a row the task was completed before deadline or repetition~~
   - ~~F91: Ice age shop item (gems): protects all streaks for a selectable duration starting at purchase; remaining time is shown in the shop; cannot be bought while one is active~~
@@ -61,9 +62,11 @@ Curated from 2_EngagemetFeatures.md
   - ~~F22: Very satisfying animation and sound on completion, confetti, banner, fanfare, reward trickeling into coin/gem inventory. It should be fun but not startling.~~
     - ~~Confetti effect originates at the completed task; more difficult tasks produce more confetti~~ (sound, banner and fanfare still pending)
 - ~~F23: If streak becomes long without the user reporting it as difficult, suggest reducing its difficulty after completion (after a 5-streak, eg. 5 days for daily, 5 weeks for weekly, without a "harder" rating)~~
-- ~~F84: Backlog: user can create tasks with very low priority. They are not shown in the normal task list. When the normal task list is close to empty, suggest adding a task from the backlog.~~ (implemented as a tab; the highlight tab already surfaces backlog tasks when nothing else is open, so no separate suggestion is needed)
-- Task list tabs: Highlight (top 4 by rating: bonus, deadline urgency, streak, difficulty; backlog penalized), Todo, Backlog, Fun
-- Fun tasks: small fixed reward (5 coins / 5 XP), no difficulty, no repeat/deadline, no goal counter increase, no chest, no chaining; chains always take the list of their first task
+- ~~F84: Backlog: user can create tasks with very low priority. They are not shown in the normal task list. When the normal task list is close to empty, suggest adding a task from the backlog.~~ (replaced by the importance wheel: low-importance tasks sink to the bottom and only reach Highlight when little else is open)
+- ~~Importance 0-10 per task: sorts the lists, counts double in the Highlight rating and colors the task stripe~~
+- ~~Task list tabs: Highlight (top tasks by rating: bonus, deadline urgency, streak, running time limit, importance, difficulty; ignored tasks penalized), Todo, Fun, one tab per group~~
+- ~~Groups: created with the + button in the tab row; drag tasks onto a group tab to move them there, onto Todo to ungroup~~
+- ~~Fun tasks (toggle in the task form): small fixed reward (5 coins / 5 XP), no repeat/deadline, no goal counter increase, no chest, no chaining~~
 - ~~F85: For repeating tasks with a bonus reward, the bonus is rerolled every time the task becomes available again.~~
 - ~~F86: Option for a custom day start time: the new day starts at a user-chosen time (eg 4am) instead of midnight.~~
   - ~~Applies to daily reset, first task of the day and streak days; selectable under the daily progress (midnight to 6am)~~
@@ -90,11 +93,11 @@ Curated from 2_EngagemetFeatures.md
 
 ### Statistics
 - F30: Total value of room/number of items/total completed tasks indicators
-- F31: Week/Month in review showing completed tasks and room evolution
+- F31: ~~Week~~/Month in review showing ~~completed tasks~~ and room evolution (week review: button next to the goal bars, opens by itself on Sundays)
 
 #### Items
 - ~~F32: Can be bought in the store for coins or gems~~
-  - ~~3 items with real 3D models (plant 50 / table 150 / lamp 100 coins, lamp gated at level 2), purchasable once each, shown in an overlay with Shop/Owned tabs~~
+  - ~~87 items with real 3D models (50-500 coins, unlocked between level 1 and 10), purchasable once each, shown in an overlay with Shop/Owned tabs~~
 - F33: Some items take time to completely appear in the room, creating anticipation
 - F34: Stay permanently (after app restart) expect for seasonal items
 - F35: Moving big things costs coins or needs a task to be completed
@@ -103,6 +106,14 @@ Curated from 2_EngagemetFeatures.md
 - ~~F81: All app state is saved locally in the browser and restored on load~~
 - ~~F82: Saved data carries a schema version; older data is migrated, corrupt or newer-schema data falls back to a fresh state~~
 - ~~F88: MWE test mode: button to reset all data (with confirmation prompt)~~
+- ~~Backup export/import in the settings; a "create a backup" task appears when the last export is 30 days old~~
+- ~~Setting to remove completed one-off tasks after 30 days~~
+
+
+#### Platforms
+- ~~Installable web app (PWA)~~
+- ~~Android app (Capacitor) with a home screen widget showing the Highlight tasks~~
+- AI assistant functions in the Android app (test function only)
 
 
 #### Skills
@@ -119,7 +130,8 @@ Curated from 2_EngagemetFeatures.md
 
 #### Notifications
 - F40: Ask user whats the maximum amount of notifications they want per day. Option for flexible limit for important streaks.
-- F41: When tasks are due soon
+- ~~F41: When tasks are due soon~~ (Android app; per task, the user picks days/hours/minutes before the deadline; checked for relevance when it fires)
+- ~~Daily reminder at 8 PM with streak and daily goal progress~~ (Android app)
 - F42: When a streak is in danger (except for daily tasks)
 - F43: When a special event started (but not always, sometimes just set the notification number on the app, be transparent about this, so the user checks the app on their own). Sometimes leave out what has happened to increase curiosity.
 - F44: Encouragements "You are doing great", "Just 3 tasks left for ..."
@@ -174,7 +186,7 @@ Curated from 2_EngagemetFeatures.md
   - ~~F65: Streak Champion:~~ On Fire (3-day streak on one task)
   - ~~F66: Early Bird:~~ 5 tasks completed before noon
   - ~~F67: Night Owl:~~ 5 tasks completed after 8 PM
-  - ~~F70: Collector:~~ own all 4 room items
+  - ~~F70: Collector:~~ own 9 room items
   - ~~F71: Redecorator:~~ move or rotate room items 10 times
   - Fun Lover: complete 10 fun tasks
   - ~~F68: Weekend Warrior:~~ 5 tasks completed on weekends

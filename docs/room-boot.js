@@ -4,9 +4,9 @@ import { reloadFresh } from "./room-recovery.js";
 function readRoomEnabled() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (isRecord(data) && isRecord(data.state)) return data.state.roomEnabled === true;
+    if (isRecord(data) && isRecord(data.state)) return data.state.roomEnabled !== false;
   } catch {}
-  return false;
+  return true;
 }
 
 function isRecord(v) {

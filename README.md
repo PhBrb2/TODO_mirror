@@ -10,9 +10,15 @@ The app is a static site in `docs/`, deployed to GitHub Pages by `.github/workfl
 
 The 3D room is built entirely in code, without model or texture downloads. Each item is merged into one vertex-coloured mesh, and `docs/room-lighting.js` lights the scene with a dome of 25 small shadow maps that are only redrawn when something moves.
 
-To add an item: list it in `SHOP_ITEMS` (`docs/game-constants.js`), describe its size and favourite places in `docs/room-layout.js`, and model it in `docs/room-models.js` or `docs/room-models-cozy.js`. Moving parts go into `docs/room-animations.js`.
+To add an item: list it in `SHOP_ITEMS` with one of the `SHOP_CATEGORIES` (`docs/game-constants.js`), describe its size in `docs/room-layout.js` (for small items also the furniture they like to stand on), describe what it likes in `TASTE` in `docs/room-arrange.js`, and model it in `docs/room-models.js`, `docs/room-models-cozy.js`, `docs/room-models-playful.js`, `docs/room-models-lounge.js` or `docs/room-models-treats.js`. Moving parts go into `docs/room-animations.js` or `docs/room-animations-playful.js`, with shared helpers in `docs/room-animation-parts.js`. The largest ones have files of their own: `room-vacuum.js`, `room-birds.js`, `room-ivy.js` and `room-sky.js` (the shooting stars of the telescope).
 
-Tap an item to select it, tap it again to turn it, drag it to move it. Drag anywhere else to pan, pinch to zoom, double-tap the background to reset the view.
+The room arranges itself: `docs/room-arrange.js` gives every free spot points (furniture against the walls, things that belong together next to each other, paths and fronts free, nothing hidden behind something taller) and takes the best one. An item without an entry in `TASTE` is arranged by its size and kind. What the player moved by hand stays where it is; "Rearrange my room" in the settings starts over with another arrangement each time.
+
+An animation with a `tap` function plays when the item is tapped. Items in `GROWTH` (`docs/game-constants.js`) grow with the days since they were bought and the tasks completed since then.
+
+The companion is a cat or a dog, chosen on its card in the shop. Both share the `docs/room-pet*.js` files: `room-pet-rig.js` and `room-pet-poses.js` move the bones, `room-pet-body.js` walks and jumps, `room-pet-nav.js` knows where it can walk and sit, `room-pet-space.js` checks its jumps against the real shapes of the furniture, `room-pet-mind.js` decides what it does next, and `room-pet-ball.js` is the ball the dog fetches. What makes a cat a cat and a dog a dog is in `room-cat.js` and `room-dog.js` (behaviour) and `room-cat-model.js` and `room-dog-model.js` (looks). To let it sit on a new item, add the item to `SEATS` in `room-pet-nav.js`; dogs only use soft seats. To let an item react to it, see `reacting` in `docs/room-animation-parts.js`. Tap the companion to pet it, tap the ball to throw it, and tap the ivy in bloom to send the cat after a butterfly.
+
+Tap an item to select it, tap it again to turn it, drag it to move it. Items that do something when they are tapped turn with a double tap instead. Drag anywhere else to pan, pinch to zoom, double-tap the background to reset the view.
 
 ## Android app (Capacitor)
 
@@ -29,7 +35,17 @@ npm run cap:open        # open in Android Studio
 
 The APK build is currently on hold (assistant-side AppFunctions support is not available yet): `.github/workflows/android.yml` runs manually only via `workflow_dispatch` on any branch — the push trigger is commented out and can be re-enabled there. The Pages site deploys on every push to any branch that touches `docs/`.
 
-Native OS features are wired through `docs/native-bridge.js`, which no-ops on the web: haptics on task completion and a daily local-notification reminder (hour configurable via `REMINDER_HOUR` in `docs/game-constants.js`). Plugin web code is vendored into `docs/vendor/capacitor/` by `scripts/prepare-capacitor.mjs` at sync time (gitignored; only present in the native build). To move progress between the web app and the Android app, use the backup export/import in the app's settings — it works in both environments.
+Native OS features are wired through `docs/native-bridge.js`, which no-ops on the web: haptics on task completion and a daily local-notification reminder (hour configurable via `REMINDER_HOUR` in `docs/game-constants.js`). Per-task deadline notifications are described [below](#deadline-notifications). Plugin web code is vendored into `docs/vendor/capacitor/` by `scripts/prepare-capacitor.mjs` at sync time (gitignored; only present in the native build). To move progress between the web app and the Android app, use the backup export/import in the app's settings — it works in both environments.
+
+## Deadline notifications
+
+Each task can notify a chosen number of days/hours/minutes before its deadline (`notifyBeforeMs`, the 🔔 Notify block in the create and edit forms). `docs/game-notifications.js` decides when a task notifies and whether a notification is still relevant; `DeadlineNotifier.kt` does the Android part:
+
+1. Every state save sends the next notification of each task to the native side, which sets one alarm for the earliest.
+2. When the alarm fires, also with the app closed, the check runs on the last saved state. The notification is dropped if the task is done, deleted, ignored, no longer wants a notification, has another deadline, or the deadline passed more than 15 minutes ago.
+3. The same run schedules the next notifications, so repeating tasks keep notifying while the app is closed. Alarms are set again after a reboot or app update.
+
+The native side runs the game logic from `game-bundle.js` in Rhino; run `npm run build:game-bundle` after changing `docs/game-*.js`. The app declares `USE_EXACT_ALARM` so notifications arrive on the minute; Google Play only accepts that permission for alarm and calendar apps.
 
 ## AI assistant support (AppFunctions)
 
@@ -50,4 +66,4 @@ The GitHub Pages site is also installable as a PWA: open it in Chrome on Android
 
 ## Credits
 
-- Models for the asset viewer in `docs/models/sooahs/` (and the shared day-bake atlases in `docs/models/textures/`) were extracted from [sooahs-room-folio](https://github.com/andrewwoan/sooahs-room-folio) (MIT License).
+- Free models kept as candidates for new room items, shown in the asset viewer (`docs/asset-viewer.html`); the app itself does not load them, but some were the idea for items modelled in code: `docs/models/sooahs/` was extracted from [sooahs-room-folio](https://github.com/andrewwoan/sooahs-room-folio) (MIT License), `docs/models/kenney/` is from [Kenney](https://www.kenney.nl) (CC0).

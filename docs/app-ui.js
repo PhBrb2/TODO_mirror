@@ -1,7 +1,8 @@
 import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
 import { state } from "./game-state.js";
-import { hapticNotification } from "./native-bridge.js";
+import { ensureNotificationPermission, hapticNotification, isNative } from "./native-bridge.js";
+import { ICONS } from "./game-icons.js";
 
 const balanceAnim = new Map();
 
@@ -31,6 +32,18 @@ let toastTimer = null;
 
 const toastQueue = [];
 
+// After saving a task: tell the user when its notification will not arrive.
+function warnAboutNotification(task) {
+  if (!task || !Number.isFinite(task.notifyBeforeMs)) return;
+  const problem = Game.notificationProblem(task);
+  if (problem === "no-deadline") showToast(ICONS.bell + " No notification: this task has no deadline");
+  else if (problem === "past") showToast(ICONS.bell + " The notification time for this deadline has already passed");
+  if (!isNative()) return;
+  ensureNotificationPermission().then((granted) => {
+    if (!granted) showToast(ICONS.bell + " Notifications are disabled " + ICONS.emDash + " enable them in the settings");
+  });
+}
+
 function displayNextToast() {
   const next = toastQueue.shift();
   if (next === undefined) {
@@ -46,6 +59,43 @@ function displayNextToast() {
 function showToast(message) {
   toastQueue.push(message);
   if (toastTimer === null) displayNextToast();
+}
+
+const UNDO_MS = 7000;
+let undoBar = null;
+
+// Bar with an Undo button after something was deleted. One at a time.
+function showUndo(message, undo) {
+  if (!undo) return;
+  closeUndo();
+  const el = document.createElement("div");
+  el.className = "undo-bar";
+  el.setAttribute("role", "status");
+  const text = document.createElement("span");
+  text.textContent = message;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Undo";
+  el.append(text, btn);
+  const bar = {
+    close() {
+      clearTimeout(timer);
+      el.remove();
+      if (undoBar === bar) undoBar = null;
+    },
+  };
+  const timer = setTimeout(bar.close, UNDO_MS);
+  btn.addEventListener("click", () => {
+    bar.close();
+    undo();
+  });
+  undoBar = bar;
+  document.body.appendChild(el);
+}
+
+// The data was replaced (import, reset): there is nothing left to undo.
+function closeUndo() {
+  if (undoBar) undoBar.close();
 }
 
 const VIBRATE_BASE_MS = 40;
@@ -80,4 +130,4 @@ function funToggleCelebration(btn) {
   vibrateShort(60);
 }
 
-export { animateBalance, balanceAnim, displayNextToast, funToggleCelebration, renderBalances, showToast, toastQueue, toastTimer, vibrateForReward, vibrateShort };
+export { animateBalance, balanceAnim, closeUndo, displayNextToast, funToggleCelebration, renderBalances, showToast, showUndo, toastQueue, toastTimer, vibrateForReward, vibrateShort, warnAboutNotification };

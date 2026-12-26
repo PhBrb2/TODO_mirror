@@ -235,6 +235,18 @@
       track.scrollTop = scrollTopForIndex(indexOfValue(value));
     });
 
+    // A wheel can't scroll while it is hidden: move it to its value when it appears.
+    let shown = false;
+    new ResizeObserver(() => {
+      const visible = track.clientHeight > 0;
+      if (visible && !shown && !dragging) {
+        cancelTween();
+        programmaticUntil = performance.now() + 100;
+        track.scrollTop = scrollTopForIndex(indexOfValue(value));
+      }
+      shown = visible;
+    }).observe(track);
+
     return {
       el: wrap,
       get value() {

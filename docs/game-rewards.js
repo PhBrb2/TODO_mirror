@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_OPEN_MS, CHEST_XP, COIN_REWARD, DAILY_GOALS, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MORNING_END_HOUR, NIGHT_START_HOUR, TIME_BONUS_COINS, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
 import { chestReady, isBoostActive, levelFromXp } from "./game-progression.js";
-import { prevRepeatKey, randomMultiplier, repeatKey, streakBonus } from "./game-schedule.js";
+import { randomMultiplier, repeatKey, streakBonus, streakHasFailed } from "./game-schedule.js";
 import { emitRender, saveState, emitToast, state } from "./game-state.js";
 import { ICONS } from "./game-icons.js";
 
@@ -53,10 +53,8 @@ function updateStreak(task, completedAt) {
   if (task.repeat === "none") return;
   const key = repeatKey(task, completedAt);
   if (task.streakDayKeys.includes(key)) return;
-  const lastKey = task.streakDayKeys[task.streakDayKeys.length - 1];
-  task.streak = lastKey === prevRepeatKey(task, completedAt)
-    ? task.streak + 1
-    : 1;
+  // Not failed also covers periods missed under a streak freeze or an ice age.
+  task.streak = streakHasFailed(task, completedAt) ? 1 : task.streak + 1;
   task.streakDayKeys.push(key);
 }
 
@@ -119,16 +117,20 @@ function grantMilestone(reached, milestoneKey, rewardAmount) {
   return rewardAmount;
 }
 
+// Counts every daily goal reached, over all days.
 function trackDailyGoal() {
   announceAchievements(trackAchievement({
-    dailyGoalsReached: reachedGoalCount(state.dailyCompleted),
+    dailyGoalsReached: state.achievements.stats.dailyGoalsReached + 1,
   }));
 }
 
+// Takes back the goals that are no longer reached; returns how many.
 function clawBackMilestone(reached, milestoneKey, rewardAmount) {
-  if (state[milestoneKey] === undefined || reached >= state[milestoneKey]) return;
-  state.coins = Math.max(0, state.coins - rewardAmount);
-  state[milestoneKey] = undefined;
+  const lost = (state[milestoneKey] ?? 0) - reached;
+  if (lost <= 0) return 0;
+  state.coins = Math.max(0, state.coins - lost * rewardAmount);
+  state[milestoneKey] = reached;
+  return lost;
 }
 
 function grantMilestones() {

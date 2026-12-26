@@ -1,10 +1,13 @@
 // All furniture and decorations of the room, built from code. Units are floor
 // tiles; items stand on y = 0, centred on their footprint, facing +z. Wall items
 // are centred on their middle with their back at z = 0.
+import { LOUNGE_BUILDERS, LOUNGE_LIGHTS } from "./room-models-lounge.js";
+import { TREATS_BUILDERS, TREATS_LIGHTS } from "./room-models-treats.js";
 import {
-  blanket, TEXTURE, ModelBuilder, cushion, cylinder, ellipsoid, lathe, leaf, meshField, sdf, seededRandom, torus, tube,
+  blanket, TEXTURE, ModelBuilder, cushion, cylinder, ellipsoid, lathe, leaf, seededRandom, torus, tube,
 } from "./room-geometry.js";
 import { COZY_BUILDERS, COZY_LIGHTS } from "./room-models-cozy.js";
+import { PLAYFUL_BUILDERS } from "./room-models-playful.js";
 import { PALETTE as P, BOOK_COLORS, FABRIC, TAU, book, bookRow, foliage, mugShape, pot, wood } from "./room-parts.js";
 
 // ---- Furniture --------------------------------------------------------------
@@ -322,62 +325,6 @@ function lantern(b) {
   b.add(ellipsoid(0.1, 0.17, 0.1, 14), 0xfff2c8, { at: [0, 0.5, 0], glow: 2 });
 }
 
-// The cat sleeps curled up, facing the viewer.
-function cat(b) {
-  b.group({ rot: [0, 0.6, 0] }, () => sleepingCat(b));
-}
-
-function sleepingCat(b) {
-  const orange = 0xf0a03c;
-  const stripe = 0xd97a2b;
-  const white = 0xfff6ea;
-  const body = sdf.union(0.16,
-    sdf.ellipsoid([0.12, 0.3, -0.1], [0.62, 0.33, 0.44]),
-    sdf.ellipsoid([0.42, 0.27, 0.06], [0.36, 0.29, 0.37]),
-    sdf.ellipsoid([-0.24, 0.24, 0.05], [0.34, 0.26, 0.34]),
-  );
-  const head = sdf.union(0.1,
-    sdf.ellipsoid([-0.5, 0.3, 0.26], [0.31, 0.26, 0.27]),
-    sdf.ellipsoid([-0.6, 0.22, 0.42], [0.14, 0.1, 0.11]),
-    sdf.ellipsoid([-0.45, 0.22, 0.44], [0.14, 0.1, 0.11]),
-  );
-  const earA = sdf.capsule([-0.68, 0.46, 0.18], [-0.75, 0.62, 0.17], 0.09, 0.022);
-  const earB = sdf.capsule([-0.36, 0.48, 0.24], [-0.32, 0.65, 0.23], 0.09, 0.022);
-  const tail = sdf.union(0.05,
-    sdf.capsule([0.72, 0.14, 0.02], [0.66, 0.12, 0.36], 0.115, 0.11),
-    sdf.capsule([0.66, 0.12, 0.36], [0.36, 0.11, 0.52], 0.11, 0.105),
-    sdf.capsule([0.36, 0.11, 0.52], [0.02, 0.1, 0.55], 0.105, 0.085),
-  );
-  const paws = sdf.union(0.04,
-    sdf.capsule([-0.2, 0.09, 0.3], [-0.24, 0.08, 0.55], 0.085),
-    sdf.capsule([-0.02, 0.09, 0.28], [-0.02, 0.08, 0.5], 0.085),
-  );
-  const field = sdf.union(0.05, body, sdf.union(0.04, head, earA, earB), tail, paws);
-  const mesh = meshField(field, [[-1, -0.05, -0.65], [0.95, 0.75, 0.75]], 0.032);
-  b.add(mesh, orange, {
-    rough: 0.95, texture: TEXTURE.fur,
-    paint: (x, y, z) => {
-      if (paws(x, y, z) < 0.02) return white;
-      if (tail(x, y, z) < 0.015) return x < 0.16 ? white : Math.sin(x * 17 + z * 6) > 0.62 ? stripe : null;
-      if (head(x, y, z) < 0.03) {
-        const fromNose = Math.abs(x + 0.525);
-        if (z > 0.3 && (y < 0.27 || fromNose < 0.06 + (0.4 - y) * 0.3)) return white;
-        if (y > 0.44 && Math.sin((x + 0.52) * 38) > 0.5) return stripe;
-        return null;
-      }
-      if (y < 0.16 && z > 0.05) return white;
-      return y > 0.3 && Math.sin(x * 15 + z * 3) > 0.68 ? stripe : null;
-    },
-  });
-  const ink = 0x5a3626;
-  for (const s of [-1, 1]) {
-    const x = -0.525 + s * 0.125;
-    b.add(tube([[x - 0.055, 0.335, 0.5], [x, 0.31, 0.525], [x + 0.055, 0.335, 0.5]], 0.012, { segments: 8, sides: 6 }), ink);
-    b.add(ellipsoid(0.04, 0.022, 0.014, 10), 0xf7a99a, { at: [-0.525 + s * 0.2, 0.25, 0.49], rot: [0, s * 0.5, 0] });
-  }
-  b.add(ellipsoid(0.03, 0.02, 0.018, 10), 0xe8806f, { at: [-0.525, 0.265, 0.54] });
-}
-
 // ---- Things on the wall ---------------------------------------------------------
 
 function shelves(b) {
@@ -517,9 +464,12 @@ export const CHEST_HINGE = [0, CHEST.y + CHEST.h, -CHEST.d / 2];
 const BUILDERS = {
   desk, chair, bed, bookcase, nightstand, dresser, beanbag, rug, roundrug: roundRug, doormat,
   table: coffeeTable, plant: cornerPlant, bookcrate: bookCrate, pedestal,
-  laptop, desklamp: deskLamp, mug, headphones, lamp: tableLamp, fern, cactus, books, boba, lantern, cat,
+  laptop, desklamp: deskLamp, mug, headphones, lamp: tableLamp, fern, cactus, books, boba, lantern,
   shelves, poster, pinboard, clock,
   ...COZY_BUILDERS,
+  ...PLAYFUL_BUILDERS,
+  ...LOUNGE_BUILDERS,
+  ...TREATS_BUILDERS,
 };
 
 // Light sources that belong to an item: position in item space, and strength.
@@ -528,6 +478,8 @@ export const ITEM_LIGHTS = {
   lantern: { at: [0, 1.0, 0.75], color: 0xffa24a, power: 13, reach: 6, halo: [0, 0.55, 0, 2.1] },
   desklamp: { at: [0.42, 0.95, 0.3], color: 0xffb060, power: 3.5, reach: 4, halo: [0.33, 1.12, 0.24, 0.9] },
   ...COZY_LIGHTS,
+  ...LOUNGE_LIGHTS,
+  ...TREATS_LIGHTS,
 };
 
 const cache = new Map();
