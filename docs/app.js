@@ -97,7 +97,7 @@ AppUI.createFun = false;
       AppUI.createFun = on;
       updateCreateFormMode(); // gray/ungray repeat + time limit immediately
       if (on) funToggleCelebration(funBtn); // party burst at the button + short vibration
-    }, ICONS.party + " Fun", "Fun task: fixed reward, not counted toward goals");
+    }, ICONS.party + " Fun", "Fun task: small reward, not counted toward goals");
     funField.appendChild(funBtn);
   }
 }

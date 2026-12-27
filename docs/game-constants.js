@@ -1,6 +1,6 @@
 import { ICONS } from "./game-icons.js";
 
-const VERSION = "0.115.0";
+const VERSION = "0.117.0";
 const STORAGE_KEY = "todo-mwe-state";
 
 // Importance (priority) 0-10 stripe colors, bucketed onto the same palette as
@@ -34,6 +34,7 @@ const SCHEMA_VERSION = 5;
 
 const TIME_BONUS_COINS = { too_easy: 0, easy: 5, medium: 10, hard: 20 };
 
+// Coins and XP per task are for a usual day of about 10 tasks; game-pace.js scales them.
 const COIN_REWARD = { too_easy: 0, easy: 10, medium: 25, hard: 50 };
 
 const DAILY_GOALS = [5, 10, 15, 25];

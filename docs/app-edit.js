@@ -160,6 +160,7 @@ function promptDifficultyRating(task) {
         const parts = [];
         if (bonus.coins > 0) parts.push(`+${bonus.coins} ${ICONS.coin}`);
         if (bonus.gems > 0) parts.push(`+${bonus.gems} ${ICONS.gem}`);
+        if (parts.length === 0) parts.push(`+${bonus.xp} XP`);
         showToast(`${ICONS.sparkles} Rating bonus (10%): ${parts.join(" ")}`);
       }
       Game.saveState();
@@ -453,7 +454,7 @@ function openEditRow(task) {
     edit.funOn = on;
     if (on) funToggleCelebration(edit.funToggle); // same party burst as the create form
     onChange();
-  }, ICONS.party + " Fun", "Toggle fun task (fixed reward, not counted toward goals)");
+  }, ICONS.party + " Fun", "Toggle fun task (small reward, not counted toward goals)");
   edit.rep = createWheel(REPEAT_OPTIONS, task.repeat, "Repeat", onChange, true);
   edit.scheduleArea = buildEditScheduleArea(task);
 

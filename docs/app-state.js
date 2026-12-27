@@ -18,6 +18,7 @@ export const AppUI = {
     boostBannerEl: $("boost-banner"),
     boostBarFillEl: $("boost-bar-fill"),
     resetBtn: $("reset-btn"),
+    resetRewardsBtn: $("reset-rewards-btn"),
     versionEl: $("app-version"),
     addTaskBtn: $("add-task-btn"),
     addOverlay: $("add-overlay"),

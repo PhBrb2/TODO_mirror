@@ -1,5 +1,6 @@
 import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, COMPANIONS, CUSTOM_REPEAT_DEFAULT_MS, GROWTH, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY } from "./game-constants.js";
 import { sanitizeSpot } from "./room-layout.js";
+import { migratePace } from "./game-pace.js";
 import { normalizeRule } from "./game-rules.js";
 
 function defaultAchievementStats() {
@@ -34,6 +35,8 @@ function defaultState() {
     weeklyCompleted: 0,
     weekKey: null,
     xp: 0,
+    pace: { firstDay: null, effort: {} }, // see game-pace.js; effort by day number
+    rewardCarry: { coins: 0, xp: 0 }, // fractions not paid out yet
     chests: [],
     boostUntil: 0,
     boostCooldownUntil: 0,
@@ -83,12 +86,20 @@ const MIGRATE_REWARD = (raw) =>
         chestEarned: raw.chestEarned === true,
         chestId: num(raw.chestId, null),
         firstTaskDay: num(raw.firstTaskDay, 0),
+        effort: num(raw.effort, 0),
+        effortDay: num(raw.effortDay, 0),
       }
     : null;
 
 const MIGRATE_SUBTASK_REWARD = (raw) =>
   isRecord(raw)
-    ? { coins: num(raw.coins, 0), gems: num(raw.gems, 0), xp: num(raw.xp, 0) }
+    ? {
+        coins: num(raw.coins, 0),
+        gems: num(raw.gems, 0),
+        xp: num(raw.xp, 0),
+        effort: num(raw.effort, 0),
+        effortDay: num(raw.effortDay, 0),
+      }
     : null;
 
 function migrateSubtask(st) {
@@ -214,6 +225,22 @@ function migrateAchievements(raw) {
   return { unlocked, stats };
 }
 
+function migrateCompletionLog(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .map((e) => ({
+      title: str(e.title, ""),
+      difficulty: e.difficulty ?? null,
+      coins: num(e.coins, 0),
+      gems: num(e.gems, 0),
+      xp: num(e.xp, 0),
+      completedAt: num(e.completedAt, 0),
+      weekKey: str(e.weekKey, null),
+    }))
+    .slice(-500);
+}
+
 function migrateState(raw) {
   if (!isRecord(raw)) return null;
   const ownedIds = ownedItemIds(raw);
@@ -251,6 +278,9 @@ function migrateState(raw) {
     .filter((e) => isRecord(e) && isRecord(e.task))
     .map((e, i) => ({ task: migrateTask(e.task, i), deletedAt: num(e.deletedAt, Date.now()) }));
   const allIds = [...tasks.map((t) => t.id), ...bin.map((e) => e.task.id), ...groups.map((g) => g.id)];
+  const dayStartHour = Math.min(23, Math.max(0, Math.floor(num(raw.dayStartHour, 0))));
+  const completionLog = migrateCompletionLog(raw.completionLog);
+  const carry = isRecord(raw.rewardCarry) ? raw.rewardCarry : {};
   return {
     coins: num(raw.coins, 0),
     gems: num(raw.gems, 0),
@@ -264,6 +294,8 @@ function migrateState(raw) {
     weeklyCompleted: num(raw.weeklyCompleted, 0),
     weekKey: str(raw.weekKey, null),
     xp: num(raw.xp, 0),
+    pace: migratePace(raw.pace, completionLog, dayStartHour),
+    rewardCarry: { coins: num(carry.coins, 0), xp: num(carry.xp, 0) },
     chests: Array.isArray(raw.chests)
       ? raw.chests
           .filter(isRecord)
@@ -284,7 +316,7 @@ function migrateState(raw) {
     placedItems: migratePlacedItems(raw.placedItems, ownedIds),
     plants: migratePlants(raw.plants, ownedIds, achievements.stats.totalCompleted),
     achievements,
-    dayStartHour: Math.min(23, Math.max(0, Math.floor(num(raw.dayStartHour, 0)))),
+    dayStartHour,
     uiSheetHeightVh: Math.min(95, Math.max(0, num(raw.uiSheetHeightVh, 0))),
     roomEnabled: raw.roomEnabled !== false,
     roomSeed: Math.max(0, Math.floor(num(raw.roomSeed, 0))),
@@ -296,20 +328,7 @@ function migrateState(raw) {
     createdAt: num(raw.createdAt, Date.now()),
     lastExportAt: num(raw.lastExportAt, 0),
     backupReminderSnoozedAt: num(raw.backupReminderSnoozedAt, 0),
-    completionLog: Array.isArray(raw.completionLog)
-      ? raw.completionLog
-          .filter(isRecord)
-          .map((e) => ({
-            title: str(e.title, ""),
-            difficulty: e.difficulty ?? null,
-            coins: num(e.coins, 0),
-            gems: num(e.gems, 0),
-            xp: num(e.xp, 0),
-            completedAt: num(e.completedAt, 0),
-            weekKey: str(e.weekKey, null),
-          }))
-          .slice(-500)
-      : [],
+    completionLog,
     lastWeekReviewKey: str(raw.lastWeekReviewKey, null),
   };
 }

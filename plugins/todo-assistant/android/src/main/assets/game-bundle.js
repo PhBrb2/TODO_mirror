@@ -149,6 +149,7 @@ var GameBundle = (function () {
         achievementById: function () { return achievementById; },
         achievementIsUnlocked: function () { return achievementIsUnlocked; },
         achievementProgressFromCompletion: function () { return achievementProgressFromCompletion; },
+        addEffort: function () { return addEffort; },
         addSubtask: function () { return addSubtask; },
         addTask: function () { return addTask; },
         announceAchievements: function () { return announceAchievements; },
@@ -181,6 +182,7 @@ var GameBundle = (function () {
         computeReward: function () { return computeReward; },
         createGroup: function () { return createGroup; },
         dayKey: function () { return dayKey; },
+        dayNumber: function () { return dayNumber; },
         daysInMonth: function () { return daysInMonth; },
         defaultAchievementStats: function () { return defaultAchievementStats; },
         defaultPlaceItem: function () { return defaultPlaceItem; },
@@ -229,6 +231,7 @@ var GameBundle = (function () {
         maybeStartBoost: function () { return maybeStartBoost; },
         maybeSuggestDifficultyReduction: function () { return maybeSuggestDifficultyReduction; },
         migrateAchievements: function () { return migrateAchievements; },
+        migratePace: function () { return migratePace; },
         migratePlacedItems: function () { return migratePlacedItems; },
         migrateState: function () { return migrateState; },
         migrateTask: function () { return migrateTask; },
@@ -251,6 +254,7 @@ var GameBundle = (function () {
         num: function () { return num; },
         openChest: function () { return openChest; },
         ownedItemIds: function () { return ownedItemIds; },
+        payOut: function () { return payOut; },
         plantGrowth: function () { return plantGrowth; },
         prevRepeatKey: function () { return prevRepeatKey; },
         purchaseItem: function () { return purchaseItem; },
@@ -260,11 +264,14 @@ var GameBundle = (function () {
         reachedGoalCount: function () { return reachedGoalCount; },
         reachedWeeklyGoalCount: function () { return reachedWeeklyGoalCount; },
         rearrangeRoom: function () { return rearrangeRoom; },
+        removeEffort: function () { return removeEffort; },
         removeTaskFromGroup: function () { return removeTaskFromGroup; },
         renameGroup: function () { return renameGroup; },
         repeatKey: function () { return repeatKey; },
+        resetRewards: function () { return resetRewards; },
         resetState: function () { return resetState; },
         restoreFromBin: function () { return restoreFromBin; },
+        rewardRate: function () { return rewardRate; },
         rolloverCheckpoints: function () { return rolloverCheckpoints; },
         saveState: function () { return saveState; },
         setAutoRemoveCompletedDays: function () { return setAutoRemoveCompletedDays; },
@@ -508,7 +515,7 @@ var GameBundle = (function () {
         x: "\u2715"
     };
     // docs/game-constants.js
-    var VERSION = "0.115.0";
+    var VERSION = "0.117.0";
     var STORAGE_KEY = "todo-mwe-state";
     var IMPORTANCE_COLORS = [
         "#b5b3c3",
@@ -895,6 +902,144 @@ var GameBundle = (function () {
         }
         return spot;
     }
+    // docs/game-pace.js
+    var game_pace_exports = {};
+    __export(game_pace_exports, {
+        addEffort: function () { return addEffort; },
+        dayNumber: function () { return dayNumber; },
+        migratePace: function () { return migratePace; },
+        payOut: function () { return payOut; },
+        removeEffort: function () { return removeEffort; },
+        rewardRate: function () { return rewardRate; }
+    });
+    var REFERENCE_EFFORT = 80;
+    var SCALING = 0.8;
+    var RATE_MIN = 0.1;
+    var RATE_MAX = 2;
+    var USUAL_DAYS = 7;
+    var LONG_DAYS = 28;
+    var LONG_SHARE = 1 / 3;
+    function dayNumber(ts, startHour) {
+        var _a;
+        if (startHour === void 0) { startHour = (_a = state.dayStartHour) !== null && _a !== void 0 ? _a : 0; }
+        var d = new Date(ts);
+        d.setHours(d.getHours() - startHour);
+        return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+    }
+    function dropOldDays(pace, today) {
+        var e_2, _a;
+        try {
+            for (var _b = __values(Object.keys(pace.effort)), _c = _b.next(); !_c.done; _c = _b.next()) {
+                var day = _c.value;
+                if (Number(day) < today - LONG_DAYS)
+                    delete pace.effort[day];
+            }
+        }
+        catch (e_2_1) { e_2 = { error: e_2_1 }; }
+        finally {
+            try {
+                if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
+            }
+            finally { if (e_2) throw e_2.error; }
+        }
+    }
+    function effortOfDays(lastDay, count) {
+        var sum = 0;
+        for (var day = lastDay - count + 1; day <= lastDay; day++)
+            sum += state.pace.effort[day] || 0;
+        return sum;
+    }
+    function usualDayAt(lastDay) {
+        if (state.pace.firstDay === null)
+            return 0;
+        var days = lastDay - state.pace.firstDay + 1;
+        if (days <= 0)
+            return 0;
+        var recent = effortOfDays(lastDay, USUAL_DAYS);
+        if (days < USUAL_DAYS)
+            return (recent / USUAL_DAYS + recent / days) / 2;
+        var long = Math.min(days, LONG_DAYS);
+        return Math.max(recent / USUAL_DAYS, effortOfDays(lastDay, long) / long * LONG_SHARE);
+    }
+    function rewardRate(now) {
+        if (now === void 0) { now = Date.now(); }
+        var today = dayNumber(now);
+        var usual = Math.max(usualDayAt(today - 1), usualDayAt(today));
+        if (usual <= 0)
+            return RATE_MAX;
+        return Math.min(RATE_MAX, Math.max(RATE_MIN, Math.pow((REFERENCE_EFFORT / usual), SCALING)));
+    }
+    function addEffort(effort, now) {
+        if (now === void 0) { now = Date.now(); }
+        var pace = state.pace;
+        var day = dayNumber(now);
+        if (pace.firstDay === null)
+            pace.firstDay = day;
+        pace.effort[day] = (pace.effort[day] || 0) + effort;
+        dropOldDays(pace, day);
+        return { effort: effort, effortDay: day };
+    }
+    function removeEffort(_a) {
+        var effort = _a.effort, effortDay = _a.effortDay;
+        var pace = state.pace;
+        if (!effort || !(effortDay in pace.effort))
+            return;
+        pace.effort[effortDay] = Math.max(0, pace.effort[effortDay] - effort);
+    }
+    function payOut(coins, xp) {
+        var whole = function (key, amount) {
+            var total = state.rewardCarry[key] + amount;
+            var paid = Math.floor(total + 1e-9);
+            state.rewardCarry[key] = Math.max(0, total - paid);
+            return paid;
+        };
+        return { coins: whole("coins", coins), xp: whole("xp", xp) };
+    }
+    function paceFromLog(log, startHour) {
+        var e_3, _a;
+        var _b;
+        var pace = { firstDay: null, effort: {} };
+        try {
+            for (var log_1 = __values(log), log_1_1 = log_1.next(); !log_1_1.done; log_1_1 = log_1.next()) {
+                var entry = log_1_1.value;
+                if (!entry.completedAt)
+                    continue;
+                var day = dayNumber(entry.completedAt, startHour);
+                pace.firstDay = pace.firstDay === null ? day : Math.min(pace.firstDay, day);
+                pace.effort[day] = (pace.effort[day] || 0) + ((_b = XP_REWARD[entry.difficulty]) !== null && _b !== void 0 ? _b : FUN_TASK_XP);
+            }
+        }
+        catch (e_3_1) { e_3 = { error: e_3_1 }; }
+        finally {
+            try {
+                if (log_1_1 && !log_1_1.done && (_a = log_1.return)) _a.call(log_1);
+            }
+            finally { if (e_3) throw e_3.error; }
+        }
+        return pace;
+    }
+    function migratePace(raw, log, startHour) {
+        var e_4, _a;
+        var effort = raw && typeof raw === "object" ? raw.effort : null;
+        if (!effort || typeof effort !== "object")
+            return paceFromLog(log, startHour);
+        var pace = { firstDay: Number.isInteger(raw.firstDay) ? raw.firstDay : null, effort: {} };
+        try {
+            for (var _b = __values(Object.entries(effort)), _c = _b.next(); !_c.done; _c = _b.next()) {
+                var _d = __read(_c.value, 2), day = _d[0], value = _d[1];
+                if (Number.isInteger(Number(day)) && Number.isFinite(value) && value > 0)
+                    pace.effort[day] = value;
+            }
+        }
+        catch (e_4_1) { e_4 = { error: e_4_1 }; }
+        finally {
+            try {
+                if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
+            }
+            finally { if (e_4) throw e_4.error; }
+        }
+        return pace;
+    }
     // docs/game-rules.js
     var game_rules_exports = {};
     __export(game_rules_exports, {
@@ -968,7 +1113,7 @@ var GameBundle = (function () {
         return new Date(year, month, 1 + offset);
     }
     function nextRuleOccurrence(rule, fromMs) {
-        var e_2, _a;
+        var e_5, _a;
         if (!rule)
             return null;
         if (rule.kind === "offset")
@@ -997,12 +1142,12 @@ var GameBundle = (function () {
                         best = cand;
                 }
             }
-            catch (e_2_1) { e_2 = { error: e_2_1 }; }
+            catch (e_5_1) { e_5 = { error: e_5_1 }; }
             finally {
                 try {
                     if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
                 }
-                finally { if (e_2) throw e_2.error; }
+                finally { if (e_5) throw e_5.error; }
             }
             return best;
         }
@@ -1041,6 +1186,10 @@ var GameBundle = (function () {
             weeklyCompleted: 0,
             weekKey: null,
             xp: 0,
+            pace: { firstDay: null, effort: {} },
+            // see game-pace.js; effort by day number
+            rewardCarry: { coins: 0, xp: 0 },
+            // fractions not paid out yet
             chests: [],
             boostUntil: 0,
             boostCooldownUntil: 0,
@@ -1084,9 +1233,17 @@ var GameBundle = (function () {
         xp: num(raw.xp, 0),
         chestEarned: raw.chestEarned === true,
         chestId: num(raw.chestId, null),
-        firstTaskDay: num(raw.firstTaskDay, 0)
+        firstTaskDay: num(raw.firstTaskDay, 0),
+        effort: num(raw.effort, 0),
+        effortDay: num(raw.effortDay, 0)
     } : null; };
-    var MIGRATE_SUBTASK_REWARD = function (raw) { return isRecord(raw) ? { coins: num(raw.coins, 0), gems: num(raw.gems, 0), xp: num(raw.xp, 0) } : null; };
+    var MIGRATE_SUBTASK_REWARD = function (raw) { return isRecord(raw) ? {
+        coins: num(raw.coins, 0),
+        gems: num(raw.gems, 0),
+        xp: num(raw.xp, 0),
+        effort: num(raw.effort, 0),
+        effortDay: num(raw.effortDay, 0)
+    } : null; };
     function migrateSubtask(st) {
         return {
             id: num(st.id, 0),
@@ -1147,7 +1304,7 @@ var GameBundle = (function () {
         subtasks: function (raw) { return Array.isArray(raw.subtasks) ? raw.subtasks.filter(isRecord).map(migrateSubtask) : []; }
     };
     function migrateTask(raw, i) {
-        var e_3, _a;
+        var e_6, _a;
         if (!isRecord(raw))
             return null;
         var task = {};
@@ -1157,12 +1314,12 @@ var GameBundle = (function () {
                 task[field] = migrate(raw, i);
             }
         }
-        catch (e_3_1) { e_3 = { error: e_3_1 }; }
+        catch (e_6_1) { e_6 = { error: e_6_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_3) throw e_3.error; }
+            finally { if (e_6) throw e_6.error; }
         }
         return task;
     }
@@ -1176,7 +1333,7 @@ var GameBundle = (function () {
         return { itemId: itemId, spot: clean, auto: clean && Number.isFinite(auto) ? auto : null, placementVersion: PLACEMENT_VERSION };
     }
     function migratePlacedItems(rawPlaced, ownedIds) {
-        var e_4, _a;
+        var e_7, _a;
         var saved = /* @__PURE__ */ new Map();
         try {
             for (var _b = __values(Array.isArray(rawPlaced) ? rawPlaced : []), _c = _b.next(); !_c.done; _c = _b.next()) {
@@ -1185,17 +1342,17 @@ var GameBundle = (function () {
                     saved.set(p.itemId, p);
             }
         }
-        catch (e_4_1) { e_4 = { error: e_4_1 }; }
+        catch (e_7_1) { e_7 = { error: e_7_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_4) throw e_4.error; }
+            finally { if (e_7) throw e_7.error; }
         }
         return ownedIds.map(function (id) { var _a, _b, _c; return normalizePlaced(id, (_b = (_a = saved.get(id)) === null || _a === void 0 ? void 0 : _a.spot) !== null && _b !== void 0 ? _b : null, (_c = saved.get(id)) === null || _c === void 0 ? void 0 : _c.auto); });
     }
     function migratePlants(raw, ownedIds, tasksDone) {
-        var e_5, _a;
+        var e_8, _a;
         var plants = {};
         try {
             for (var ownedIds_1 = __values(ownedIds), ownedIds_1_1 = ownedIds_1.next(); !ownedIds_1_1.done; ownedIds_1_1 = ownedIds_1.next()) {
@@ -1206,17 +1363,17 @@ var GameBundle = (function () {
                 plants[id] = { at: num(saved.at, Date.now()), tasks: num(saved.tasks, tasksDone) };
             }
         }
-        catch (e_5_1) { e_5 = { error: e_5_1 }; }
+        catch (e_8_1) { e_8 = { error: e_8_1 }; }
         finally {
             try {
                 if (ownedIds_1_1 && !ownedIds_1_1.done && (_a = ownedIds_1.return)) _a.call(ownedIds_1);
             }
-            finally { if (e_5) throw e_5.error; }
+            finally { if (e_8) throw e_8.error; }
         }
         return plants;
     }
     function migrateAchievements(raw) {
-        var e_6, _a;
+        var e_9, _a;
         var stats = defaultAchievementStats();
         var rawStats = isRecord(raw) && isRecord(raw.stats) ? raw.stats : {};
         try {
@@ -1225,19 +1382,35 @@ var GameBundle = (function () {
                 stats[key] = num(rawStats[key], 0);
             }
         }
-        catch (e_6_1) { e_6 = { error: e_6_1 }; }
+        catch (e_9_1) { e_9 = { error: e_9_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_6) throw e_6.error; }
+            finally { if (e_9) throw e_9.error; }
         }
         var validIds = new Set(ACHIEVEMENTS.map(function (a) { return a.id; }));
         var unlocked = Array.isArray(raw && raw.unlocked) ? raw.unlocked.filter(function (id) { return validIds.has(id); }) : [];
         return { unlocked: unlocked, stats: stats };
     }
+    function migrateCompletionLog(raw) {
+        if (!Array.isArray(raw))
+            return [];
+        return raw.filter(isRecord).map(function (e) {
+            var _a;
+            return ({
+                title: str(e.title, ""),
+                difficulty: (_a = e.difficulty) !== null && _a !== void 0 ? _a : null,
+                coins: num(e.coins, 0),
+                gems: num(e.gems, 0),
+                xp: num(e.xp, 0),
+                completedAt: num(e.completedAt, 0),
+                weekKey: str(e.weekKey, null)
+            });
+        }).slice(-500);
+    }
     function migrateState(raw) {
-        var e_7, _a, e_8, _b;
+        var e_10, _a, e_11, _b;
         var _c, _d;
         if (!isRecord(raw))
             return null;
@@ -1266,12 +1439,12 @@ var GameBundle = (function () {
                 groups.push({ id: id, title: str(g.title, "Group"), createdAt: num(g.createdAt, Date.now()) });
             }
         }
-        catch (e_7_1) { e_7 = { error: e_7_1 }; }
+        catch (e_10_1) { e_10 = { error: e_10_1 }; }
         finally {
             try {
                 if (_f && !_f.done && (_a = _e.return)) _a.call(_e);
             }
-            finally { if (e_7) throw e_7.error; }
+            finally { if (e_10) throw e_10.error; }
         }
         try {
             for (var tasks_1 = __values(tasks), tasks_1_1 = tasks_1.next(); !tasks_1_1.done; tasks_1_1 = tasks_1.next()) {
@@ -1280,15 +1453,18 @@ var GameBundle = (function () {
                     t.groupId = null;
             }
         }
-        catch (e_8_1) { e_8 = { error: e_8_1 }; }
+        catch (e_11_1) { e_11 = { error: e_11_1 }; }
         finally {
             try {
                 if (tasks_1_1 && !tasks_1_1.done && (_b = tasks_1.return)) _b.call(tasks_1);
             }
-            finally { if (e_8) throw e_8.error; }
+            finally { if (e_11) throw e_11.error; }
         }
         var bin = (Array.isArray(raw.bin) ? raw.bin : []).filter(function (e) { return isRecord(e) && isRecord(e.task); }).map(function (e, i) { return ({ task: migrateTask(e.task, i), deletedAt: num(e.deletedAt, Date.now()) }); });
         var allIds = __spreadArray(__spreadArray(__spreadArray([], __read(tasks.map(function (t) { return t.id; })), false), __read(bin.map(function (e) { return e.task.id; })), false), __read(groups.map(function (g) { return g.id; })), false);
+        var dayStartHour = Math.min(23, Math.max(0, Math.floor(num(raw.dayStartHour, 0))));
+        var completionLog = migrateCompletionLog(raw.completionLog);
+        var carry = isRecord(raw.rewardCarry) ? raw.rewardCarry : {};
         return {
             coins: num(raw.coins, 0),
             gems: num(raw.gems, 0),
@@ -1302,6 +1478,8 @@ var GameBundle = (function () {
             weeklyCompleted: num(raw.weeklyCompleted, 0),
             weekKey: str(raw.weekKey, null),
             xp: num(raw.xp, 0),
+            pace: migratePace(raw.pace, completionLog, dayStartHour),
+            rewardCarry: { coins: num(carry.coins, 0), xp: num(carry.xp, 0) },
             chests: Array.isArray(raw.chests) ? raw.chests.filter(isRecord).map(function (c) { return ({
                 id: num(c.id, 0),
                 earnedAt: num(c.earnedAt, 0),
@@ -1318,7 +1496,7 @@ var GameBundle = (function () {
             placedItems: migratePlacedItems(raw.placedItems, ownedIds),
             plants: migratePlants(raw.plants, ownedIds, achievements.stats.totalCompleted),
             achievements: achievements,
-            dayStartHour: Math.min(23, Math.max(0, Math.floor(num(raw.dayStartHour, 0)))),
+            dayStartHour: dayStartHour,
             uiSheetHeightVh: Math.min(95, Math.max(0, num(raw.uiSheetHeightVh, 0))),
             roomEnabled: raw.roomEnabled !== false,
             roomSeed: Math.max(0, Math.floor(num(raw.roomSeed, 0))),
@@ -1330,18 +1508,7 @@ var GameBundle = (function () {
             createdAt: num(raw.createdAt, Date.now()),
             lastExportAt: num(raw.lastExportAt, 0),
             backupReminderSnoozedAt: num(raw.backupReminderSnoozedAt, 0),
-            completionLog: Array.isArray(raw.completionLog) ? raw.completionLog.filter(isRecord).map(function (e) {
-                var _a;
-                return ({
-                    title: str(e.title, ""),
-                    difficulty: (_a = e.difficulty) !== null && _a !== void 0 ? _a : null,
-                    coins: num(e.coins, 0),
-                    gems: num(e.gems, 0),
-                    xp: num(e.xp, 0),
-                    completedAt: num(e.completedAt, 0),
-                    weekKey: str(e.weekKey, null)
-                });
-            }).slice(-500) : [],
+            completionLog: completionLog,
             lastWeekReviewKey: str(raw.lastWeekReviewKey, null)
         };
     }
@@ -1601,7 +1768,7 @@ var GameBundle = (function () {
         return nextOccurrence(task, fromMs);
     }
     function ignoreWindow(task, now) {
-        var e_9, _a;
+        var e_12, _a;
         if (now === void 0) { now = Date.now(); }
         var rule = task.ignoreRule;
         if (!rule || rule.kind !== "fixed" || !rule.slots.length)
@@ -1619,12 +1786,12 @@ var GameBundle = (function () {
                     start = cand;
             }
         }
-        catch (e_9_1) { e_9 = { error: e_9_1 }; }
+        catch (e_12_1) { e_12 = { error: e_12_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_9) throw e_9.error; }
+            finally { if (e_12) throw e_12.error; }
         }
         if (start === null || now < start)
             return null;
@@ -1697,7 +1864,7 @@ var GameBundle = (function () {
         return true;
     }
     function checkRecurringTasks() {
-        var e_10, _a, e_11, _b;
+        var e_13, _a, e_14, _b;
         var now = Date.now();
         var changed = false;
         try {
@@ -1711,18 +1878,18 @@ var GameBundle = (function () {
                         task.done = false;
                         task.completedAt = null;
                         try {
-                            for (var _e = (e_11 = void 0, __values(task.subtasks)), _f = _e.next(); !_f.done; _f = _e.next()) {
+                            for (var _e = (e_14 = void 0, __values(task.subtasks)), _f = _e.next(); !_f.done; _f = _e.next()) {
                                 var st = _f.value;
                                 st.done = false;
                                 st.reward = null;
                             }
                         }
-                        catch (e_11_1) { e_11 = { error: e_11_1 }; }
+                        catch (e_14_1) { e_14 = { error: e_14_1 }; }
                         finally {
                             try {
                                 if (_f && !_f.done && (_b = _e.return)) _b.call(_e);
                             }
-                            finally { if (e_11) throw e_11.error; }
+                            finally { if (e_14) throw e_14.error; }
                         }
                         var next = nextDeadlineFor(task, now);
                         task.deadline = next === null || next === Infinity ? task.deadline : next;
@@ -1759,12 +1926,12 @@ var GameBundle = (function () {
                 }
             }
         }
-        catch (e_10_1) { e_10 = { error: e_10_1 }; }
+        catch (e_13_1) { e_13 = { error: e_13_1 }; }
         finally {
             try {
                 if (_d && !_d.done && (_a = _c.return)) _a.call(_c);
             }
-            finally { if (e_10) throw e_10.error; }
+            finally { if (e_13) throw e_13.error; }
         }
         if (changed) {
             saveState();
@@ -1882,6 +2049,7 @@ var GameBundle = (function () {
         openChest: function () { return openChest; },
         reachedGoalCount: function () { return reachedGoalCount; },
         reachedWeeklyGoalCount: function () { return reachedWeeklyGoalCount; },
+        resetRewards: function () { return resetRewards; },
         timeBonusEarned: function () { return timeBonusEarned; },
         trackAchievement: function () { return trackAchievement; },
         trackDailyGoal: function () { return trackDailyGoal; },
@@ -1914,15 +2082,93 @@ var GameBundle = (function () {
         emitToast("".concat(ICONS.party, " Level up! You are now level ").concat(levelFromXp(state.xp)));
     }
     function awardSubtask(subtask) {
-        var _a = baseReward(subtask.difficulty), coins = _a.coins, xp = _a.xp;
+        var base = baseReward(subtask.difficulty);
+        var rate = rewardRate();
+        var _a = payOut(base.coins * rate, base.xp * rate), coins = _a.coins, xp = _a.xp;
         var leveledUp = grantXpAndCoins(coins, 0, xp);
-        subtask.reward = { coins: coins, gems: 0, xp: xp };
+        subtask.reward = __assign({ coins: coins, gems: 0, xp: xp }, addEffort(base.xp));
         if (leveledUp) {
             announceLevelUp();
         }
         else if (coins > 0) {
             emitToast("+".concat(coins, " ").concat(ICONS.coin));
         }
+    }
+    function forgetReward(item) {
+        if (item.reward)
+            item.reward = __assign(__assign({}, item.reward), { coins: 0, gems: 0, xp: 0, chestEarned: false, chestId: null });
+    }
+    function resetRewards() {
+        var e_15, _a, e_16, _b;
+        var coins = state.coins, gems = state.gems, xp = state.xp, chests = state.chests, boostUntil = state.boostUntil, boostCooldownUntil = state.boostCooldownUntil, streakFreezes = state.streakFreezes, ownedItems = state.ownedItems, placedItems = state.placedItems, plants = state.plants, roomSeed = state.roomSeed;
+        var tasks = __spreadArray(__spreadArray([], __read(state.tasks), false), __read(state.bin.map(function (entry) { return entry.task; })), false);
+        var items = tasks.flatMap(function (task) { return __spreadArray([task], __read(task.subtasks), false); });
+        var rewards = items.map(function (item) { return ({ item: item, before: item.reward }); });
+        items.forEach(forgetReward);
+        try {
+            for (var rewards_1 = __values(rewards), rewards_1_1 = rewards_1.next(); !rewards_1_1.done; rewards_1_1 = rewards_1.next()) {
+                var entry = rewards_1_1.value;
+                entry.after = entry.item.reward;
+            }
+        }
+        catch (e_15_1) { e_15 = { error: e_15_1 }; }
+        finally {
+            try {
+                if (rewards_1_1 && !rewards_1_1.done && (_a = rewards_1.return)) _a.call(rewards_1);
+            }
+            finally { if (e_15) throw e_15.error; }
+        }
+        var fresh = defaultState();
+        try {
+            for (var _c = __values(["coins", "gems", "xp", "chests", "boostUntil", "boostCooldownUntil", "streakFreezes", "ownedItems", "placedItems", "plants", "roomSeed", "rewardCarry"]), _d = _c.next(); !_d.done; _d = _c.next()) {
+                var key = _d.value;
+                state[key] = fresh[key];
+            }
+        }
+        catch (e_16_1) { e_16 = { error: e_16_1 }; }
+        finally {
+            try {
+                if (_d && !_d.done && (_b = _c.return)) _b.call(_c);
+            }
+            finally { if (e_16) throw e_16.error; }
+        }
+        saveState();
+        emitRender();
+        var used = false;
+        return function () {
+            var e_17, _a;
+            if (used)
+                return;
+            used = true;
+            try {
+                for (var rewards_2 = __values(rewards), rewards_2_1 = rewards_2.next(); !rewards_2_1.done; rewards_2_1 = rewards_2.next()) {
+                    var _b = rewards_2_1.value, item = _b.item, before = _b.before, after = _b.after;
+                    if (item.reward === after)
+                        item.reward = before;
+                }
+            }
+            catch (e_17_1) { e_17 = { error: e_17_1 }; }
+            finally {
+                try {
+                    if (rewards_2_1 && !rewards_2_1.done && (_a = rewards_2.return)) _a.call(rewards_2);
+                }
+                finally { if (e_17) throw e_17.error; }
+            }
+            state.coins += coins;
+            state.gems += gems;
+            state.xp += xp;
+            state.streakFreezes += streakFreezes;
+            state.chests = __spreadArray(__spreadArray([], __read(chests), false), __read(state.chests), false);
+            state.boostUntil = Math.max(state.boostUntil, boostUntil);
+            state.boostCooldownUntil = Math.max(state.boostCooldownUntil, boostCooldownUntil);
+            var bought = state.ownedItems.filter(function (id) { return !ownedItems.includes(id); });
+            state.placedItems = __spreadArray(__spreadArray([], __read(placedItems), false), __read(state.placedItems.filter(function (p) { return bought.includes(p.itemId); })), false);
+            state.ownedItems = __spreadArray(__spreadArray([], __read(ownedItems), false), __read(bought), false);
+            state.plants = __assign(__assign({}, state.plants), plants);
+            state.roomSeed = roomSeed;
+            saveState();
+            emitRender();
+        };
     }
     function reachedGoalCount(count) {
         return DAILY_GOALS.filter(function (g) { return g <= count; }).length;
@@ -1959,17 +2205,20 @@ var GameBundle = (function () {
     }
     function computeReward(task) {
         var streakMult = task.streak > 0 ? streakBonus(task.streak) : 1;
+        var rate = rewardRate();
         var reward = baseReward(task.difficulty, streakMult);
         reward.gems = 0;
-        if (GEM_CHANCE[task.difficulty] !== void 0 && Math.random() < GEM_CHANCE[task.difficulty]) {
+        if (GEM_CHANCE[task.difficulty] !== void 0 && Math.random() < GEM_CHANCE[task.difficulty] * rate) {
             reward.gems += GEM_BONUS_AMOUNT;
         }
         if (task.bonus) {
             reward.coins += BONUS_TASK_COINS;
-            reward.gems += BONUS_TASK_GEMS;
+            if (Math.random() < rate)
+                reward.gems += BONUS_TASK_GEMS;
         }
-        reward.timeBonus = applyTimeBonus(task, reward);
-        return reward;
+        reward.timeBonus = Math.round(applyTimeBonus(task, reward) * rate);
+        var effort = addEffort(reward.xp);
+        return __assign(__assign(__assign({}, reward), payOut(reward.coins * rate, reward.xp * rate)), effort);
     }
     function earnChest(openDelayMs) {
         var chest = {
@@ -2041,7 +2290,7 @@ var GameBundle = (function () {
         return state.achievements.unlocked.includes(id);
     }
     function trackAchievement(progress) {
-        var e_12, _a, e_13, _b;
+        var e_18, _a, e_19, _b;
         var stats = state.achievements.stats;
         try {
             for (var _c = __values(Object.entries(progress)), _d = _c.next(); !_d.done; _d = _c.next()) {
@@ -2050,12 +2299,12 @@ var GameBundle = (function () {
                     stats[key] = Math.max(stats[key], value);
             }
         }
-        catch (e_12_1) { e_12 = { error: e_12_1 }; }
+        catch (e_18_1) { e_18 = { error: e_18_1 }; }
         finally {
             try {
                 if (_d && !_d.done && (_a = _c.return)) _a.call(_c);
             }
-            finally { if (e_12) throw e_12.error; }
+            finally { if (e_18) throw e_18.error; }
         }
         var collectorGoal = ACHIEVEMENTS.find(function (a) { return a.id === "collector"; }).goal;
         var checks = [
@@ -2086,17 +2335,17 @@ var GameBundle = (function () {
                 }
             }
         }
-        catch (e_13_1) { e_13 = { error: e_13_1 }; }
+        catch (e_19_1) { e_19 = { error: e_19_1 }; }
         finally {
             try {
                 if (checks_1_1 && !checks_1_1.done && (_b = checks_1.return)) _b.call(checks_1);
             }
-            finally { if (e_13) throw e_13.error; }
+            finally { if (e_19) throw e_19.error; }
         }
         return newly;
     }
     function announceAchievements(ids) {
-        var e_14, _a;
+        var e_20, _a;
         try {
             for (var ids_1 = __values(ids), ids_1_1 = ids_1.next(); !ids_1_1.done; ids_1_1 = ids_1.next()) {
                 var id = ids_1_1.value;
@@ -2105,12 +2354,12 @@ var GameBundle = (function () {
                     emitToast("".concat(ICONS.trophy, " Achievement unlocked: ").concat(a.name, "!"));
             }
         }
-        catch (e_14_1) { e_14 = { error: e_14_1 }; }
+        catch (e_20_1) { e_20 = { error: e_20_1 }; }
         finally {
             try {
                 if (ids_1_1 && !ids_1_1.done && (_a = ids_1.return)) _a.call(ids_1);
             }
-            finally { if (e_14) throw e_14.error; }
+            finally { if (e_20) throw e_20.error; }
         }
     }
     function achievementProgressFromCompletion(task, completedAt) {
@@ -2245,11 +2494,11 @@ var GameBundle = (function () {
         return highlightRatingBreakdown(task, now).score;
     }
     function highlightTasks() {
-        var e_15, _a;
+        var e_21, _a;
         var now = Date.now();
         var candidates = state.tasks.filter(function (t) { return !t.done; }).map(function (t) { return ({ task: t, score: highlightRating(t, now), ignored: isIgnored(t, now) }); }).sort(function (a, b) { return b.score - a.score; });
         var pick = function (list) {
-            var e_16, _a, e_17, _b;
+            var e_22, _a, e_23, _b;
             var result2 = [];
             var countedChains = /* @__PURE__ */ new Set();
             try {
@@ -2264,29 +2513,29 @@ var GameBundle = (function () {
                         chainTasks.unshift(cur);
                     }
                     try {
-                        for (var chainTasks_1 = (e_17 = void 0, __values(chainTasks)), chainTasks_1_1 = chainTasks_1.next(); !chainTasks_1_1.done; chainTasks_1_1 = chainTasks_1.next()) {
+                        for (var chainTasks_1 = (e_23 = void 0, __values(chainTasks)), chainTasks_1_1 = chainTasks_1.next(); !chainTasks_1_1.done; chainTasks_1_1 = chainTasks_1.next()) {
                             var t = chainTasks_1_1.value;
                             if (!result2.includes(t))
                                 result2.push(t);
                         }
                     }
-                    catch (e_17_1) { e_17 = { error: e_17_1 }; }
+                    catch (e_23_1) { e_23 = { error: e_23_1 }; }
                     finally {
                         try {
                             if (chainTasks_1_1 && !chainTasks_1_1.done && (_b = chainTasks_1.return)) _b.call(chainTasks_1);
                         }
-                        finally { if (e_17) throw e_17.error; }
+                        finally { if (e_23) throw e_23.error; }
                     }
                     if (countedChains.size >= HIGHLIGHT_COUNT)
                         break;
                 }
             }
-            catch (e_16_1) { e_16 = { error: e_16_1 }; }
+            catch (e_22_1) { e_22 = { error: e_22_1 }; }
             finally {
                 try {
                     if (list_1_1 && !list_1_1.done && (_a = list_1.return)) _a.call(list_1);
                 }
-                finally { if (e_16) throw e_16.error; }
+                finally { if (e_22) throw e_22.error; }
             }
             return result2;
         };
@@ -2300,12 +2549,12 @@ var GameBundle = (function () {
                     result.push(p);
             }
         }
-        catch (e_15_1) { e_15 = { error: e_15_1 }; }
+        catch (e_21_1) { e_21 = { error: e_21_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_15) throw e_15.error; }
+            finally { if (e_21) throw e_21.error; }
         }
         return result;
     }
@@ -2375,7 +2624,7 @@ var GameBundle = (function () {
         return task.id;
     }
     function deriveDifficulty(task) {
-        var e_18, _a;
+        var e_24, _a;
         if (task.subtasks.length === 0)
             return task.difficulty;
         var best = "too_easy";
@@ -2387,12 +2636,12 @@ var GameBundle = (function () {
                 }
             }
         }
-        catch (e_18_1) { e_18 = { error: e_18_1 }; }
+        catch (e_24_1) { e_24 = { error: e_24_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_18) throw e_18.error; }
+            finally { if (e_24) throw e_24.error; }
         }
         return best;
     }
@@ -2490,7 +2739,7 @@ var GameBundle = (function () {
         return unchainIn(parent.subtasks, subtask);
     }
     function withoutItems(list, ids) {
-        var e_19, _a;
+        var e_25, _a;
         var removed = list.map(function (item, index) { return ({ item: item, index: index, chainedAfter: item.chainedAfter }); }).filter(function (_a) {
             var item = _a.item;
             return ids.has(item.id);
@@ -2502,15 +2751,15 @@ var GameBundle = (function () {
                 item.chainedAfter = 0;
             }
         }
-        catch (e_19_1) { e_19 = { error: e_19_1 }; }
+        catch (e_25_1) { e_25 = { error: e_25_1 }; }
         finally {
             try {
                 if (unlinked_1_1 && !unlinked_1_1.done && (_a = unlinked_1.return)) _a.call(unlinked_1);
             }
-            finally { if (e_19) throw e_19.error; }
+            finally { if (e_25) throw e_25.error; }
         }
         var restore = function (current) {
-            var e_20, _a, e_21, _b, e_22, _c;
+            var e_26, _a, e_27, _b, e_28, _c;
             var result = __spreadArray([], __read(current), false);
             try {
                 for (var removed_1 = __values(removed), removed_1_1 = removed_1.next(); !removed_1_1.done; removed_1_1 = removed_1.next()) {
@@ -2518,12 +2767,12 @@ var GameBundle = (function () {
                     result.splice(Math.min(index, result.length), 0, item);
                 }
             }
-            catch (e_20_1) { e_20 = { error: e_20_1 }; }
+            catch (e_26_1) { e_26 = { error: e_26_1 }; }
             finally {
                 try {
                     if (removed_1_1 && !removed_1_1.done && (_a = removed_1.return)) _a.call(removed_1);
                 }
-                finally { if (e_20) throw e_20.error; }
+                finally { if (e_26) throw e_26.error; }
             }
             var known = new Set(result.map(function (item) { return item.id; }));
             try {
@@ -2532,12 +2781,12 @@ var GameBundle = (function () {
                     item.chainedAfter = known.has(chainedAfter) ? chainedAfter : 0;
                 }
             }
-            catch (e_21_1) { e_21 = { error: e_21_1 }; }
+            catch (e_27_1) { e_27 = { error: e_27_1 }; }
             finally {
                 try {
                     if (removed_2_1 && !removed_2_1.done && (_b = removed_2.return)) _b.call(removed_2);
                 }
-                finally { if (e_21) throw e_21.error; }
+                finally { if (e_27) throw e_27.error; }
             }
             var _loop_2 = function (item, chainedAfter) {
                 var target = result.find(function (other) { return other.id === chainedAfter; });
@@ -2550,12 +2799,12 @@ var GameBundle = (function () {
                     _loop_2(item, chainedAfter);
                 }
             }
-            catch (e_22_1) { e_22 = { error: e_22_1 }; }
+            catch (e_28_1) { e_28 = { error: e_28_1 }; }
             finally {
                 try {
                     if (unlinked_2_1 && !unlinked_2_1.done && (_c = unlinked_2.return)) _c.call(unlinked_2);
                 }
-                finally { if (e_22) throw e_22.error; }
+                finally { if (e_28) throw e_28.error; }
             }
             return result;
         };
@@ -2584,14 +2833,14 @@ var GameBundle = (function () {
         });
     }
     function uncompleteSubtaskCascade(parent, subtask) {
-        var e_23, _a, e_24, _b;
+        var e_29, _a, e_30, _b;
         var affected = [subtask];
         var queue = [subtask];
         var seen = /* @__PURE__ */ new Set([subtask.id]);
         while (queue.length) {
             var cur = queue.shift();
             try {
-                for (var _c = (e_23 = void 0, __values(parent.subtasks)), _d = _c.next(); !_d.done; _d = _c.next()) {
+                for (var _c = (e_29 = void 0, __values(parent.subtasks)), _d = _c.next(); !_d.done; _d = _c.next()) {
                     var other = _d.value;
                     if (other.chainedAfter === cur.id && other.done && !seen.has(other.id)) {
                         seen.add(other.id);
@@ -2600,12 +2849,12 @@ var GameBundle = (function () {
                     }
                 }
             }
-            catch (e_23_1) { e_23 = { error: e_23_1 }; }
+            catch (e_29_1) { e_29 = { error: e_29_1 }; }
             finally {
                 try {
                     if (_d && !_d.done && (_a = _c.return)) _a.call(_c);
                 }
-                finally { if (e_23) throw e_23.error; }
+                finally { if (e_29) throw e_29.error; }
             }
         }
         try {
@@ -2616,12 +2865,12 @@ var GameBundle = (function () {
                 st.done = false;
             }
         }
-        catch (e_24_1) { e_24 = { error: e_24_1 }; }
+        catch (e_30_1) { e_30 = { error: e_30_1 }; }
         finally {
             try {
                 if (affected_1_1 && !affected_1_1.done && (_b = affected_1.return)) _b.call(affected_1);
             }
-            finally { if (e_24) throw e_24.error; }
+            finally { if (e_30) throw e_30.error; }
         }
         return affected;
     }
@@ -2708,7 +2957,7 @@ var GameBundle = (function () {
         emitRender();
     }
     function unlinkTaskChains(task) {
-        var e_25, _a;
+        var e_31, _a;
         task.chainedAfter = 0;
         try {
             for (var _b = __values(state.tasks), _c = _b.next(); !_c.done; _c = _b.next()) {
@@ -2717,12 +2966,12 @@ var GameBundle = (function () {
                     other.chainedAfter = 0;
             }
         }
-        catch (e_25_1) { e_25 = { error: e_25_1 }; }
+        catch (e_31_1) { e_31 = { error: e_31_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_25) throw e_25.error; }
+            finally { if (e_31) throw e_31.error; }
         }
     }
     function moveTaskIntoGroup(taskId, groupId) {
@@ -2745,7 +2994,7 @@ var GameBundle = (function () {
         emitRender();
     }
     function deleteGroup(groupId, deleteMembers) {
-        var e_26, _a;
+        var e_32, _a;
         if (deleteMembers === void 0) { deleteMembers = false; }
         var group = state.groups.find(function (g) { return g.id === groupId; });
         if (!group)
@@ -2771,12 +3020,12 @@ var GameBundle = (function () {
                     t.groupId = null;
                 }
             }
-            catch (e_26_1) { e_26 = { error: e_26_1 }; }
+            catch (e_32_1) { e_32 = { error: e_32_1 }; }
             finally {
                 try {
                     if (members_1_1 && !members_1_1.done && (_a = members_1.return)) _a.call(members_1);
                 }
-                finally { if (e_26) throw e_26.error; }
+                finally { if (e_32) throw e_32.error; }
             }
             restoreMembers = function () { return members.forEach(function (t, i) {
                 if (t.groupId !== null || t.chainedAfter !== 0 || state.tasks.some(function (o) { return o.chainedAfter === t.id && !members.includes(o); }))
@@ -2794,7 +3043,7 @@ var GameBundle = (function () {
         });
     }
     function dropBrokenLinks() {
-        var e_27, _a;
+        var e_33, _a;
         try {
             for (var _b = __values(state.tasks), _c = _b.next(); !_c.done; _c = _b.next()) {
                 var t = _c.value;
@@ -2803,21 +3052,25 @@ var GameBundle = (function () {
                     t.chainedAfter = 0;
             }
         }
-        catch (e_27_1) { e_27 = { error: e_27_1 }; }
+        catch (e_33_1) { e_33 = { error: e_33_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_27) throw e_27.error; }
+            finally { if (e_33) throw e_33.error; }
         }
     }
     function completeFunTask(task) {
         task.done = true;
         task.completedAt = Date.now();
-        task.reward = { coins: FUN_TASK_COINS, gems: 0, xp: FUN_TASK_XP };
-        grantXpAndCoins(FUN_TASK_COINS, 0, FUN_TASK_XP);
+        var rate = rewardRate();
+        var _a = payOut(FUN_TASK_COINS * rate, FUN_TASK_XP * rate), coins = _a.coins, xp = _a.xp;
+        task.reward = __assign({ coins: coins, gems: 0, xp: xp }, addEffort(FUN_TASK_XP));
+        var leveledUp = grantXpAndCoins(coins, 0, xp);
         logCompletion(task, task.reward);
-        emitToast("".concat(ICONS.party, " +").concat(FUN_TASK_COINS, " ").concat(ICONS.coin));
+        emitToast("".concat(ICONS.party, " +").concat(coins, " ").concat(ICONS.coin));
+        if (leveledUp)
+            announceLevelUp();
         announceAchievements(trackAchievement({
             totalCompleted: state.achievements.stats.totalCompleted + 1,
             funCompleted: state.achievements.stats.funCompleted + 1
@@ -2827,7 +3080,7 @@ var GameBundle = (function () {
         emitRender();
     }
     function completeTask(task) {
-        var e_28, _a;
+        var e_34, _a;
         if (task.fun)
             return completeFunTask(task);
         if (!chainSatisfiesDependency(task)) {
@@ -2852,12 +3105,12 @@ var GameBundle = (function () {
                     awardSubtask(st);
                 }
             }
-            catch (e_28_1) { e_28 = { error: e_28_1 }; }
+            catch (e_34_1) { e_34 = { error: e_34_1 }; }
             finally {
                 try {
                     if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
                 }
-                finally { if (e_28) throw e_28.error; }
+                finally { if (e_34) throw e_34.error; }
             }
         }
         var firstBonus = applyFirstTaskBonus();
@@ -2880,7 +3133,9 @@ var GameBundle = (function () {
             chestEarned: chestEarned,
             chestId: chestId,
             firstTaskDay: firstBonus ? firstBonus.streak : 0,
-            timeBonus: reward.timeBonus || 0
+            timeBonus: reward.timeBonus || 0,
+            effort: reward.effort,
+            effortDay: reward.effortDay
         };
         announceAchievements(trackAchievement(achievementProgressFromCompletion(task, task.completedAt)));
         if (leveledUp)
@@ -2908,11 +3163,7 @@ var GameBundle = (function () {
         var base = task.reward;
         if (!base)
             return null;
-        var bonus = {
-            coins: Math.round((base.coins || 0) * RATING_BONUS_RATE),
-            gems: Math.round((base.gems || 0) * RATING_BONUS_RATE),
-            xp: Math.round((base.xp || 0) * RATING_BONUS_RATE)
-        };
+        var bonus = __assign(__assign({}, payOut((base.coins || 0) * RATING_BONUS_RATE, (base.xp || 0) * RATING_BONUS_RATE)), { gems: Math.round((base.gems || 0) * RATING_BONUS_RATE) });
         if (!bonus.coins && !bonus.gems && !bonus.xp)
             return null;
         var leveledUp = grantXpAndCoins(bonus.coins, bonus.gems, bonus.xp);
@@ -2959,6 +3210,7 @@ var GameBundle = (function () {
     function clawBackReward(reward) {
         if (!reward)
             return;
+        removeEffort(reward);
         state.coins = Math.max(0, state.coins - reward.coins);
         state.gems = Math.max(0, state.gems - reward.gems);
         state.xp = Math.max(0, state.xp - reward.xp);
@@ -3015,14 +3267,14 @@ var GameBundle = (function () {
         task.reward = null;
     }
     function chainedSuccessorsOf(task) {
-        var e_29, _a;
+        var e_35, _a;
         var out = [];
         var queue = [task];
         var seen = /* @__PURE__ */ new Set([task.id]);
         while (queue.length) {
             var cur = queue.shift();
             try {
-                for (var _b = (e_29 = void 0, __values(state.tasks)), _c = _b.next(); !_c.done; _c = _b.next()) {
+                for (var _b = (e_35 = void 0, __values(state.tasks)), _c = _b.next(); !_c.done; _c = _b.next()) {
                     var other = _c.value;
                     if (other.chainedAfter === cur.id && other.done && !seen.has(other.id)) {
                         seen.add(other.id);
@@ -3031,18 +3283,18 @@ var GameBundle = (function () {
                     }
                 }
             }
-            catch (e_29_1) { e_29 = { error: e_29_1 }; }
+            catch (e_35_1) { e_35 = { error: e_35_1 }; }
             finally {
                 try {
                     if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
                 }
-                finally { if (e_29) throw e_29.error; }
+                finally { if (e_35) throw e_35.error; }
             }
         }
         return out;
     }
     function uncompleteTask(task, cascadeSubtasks) {
-        var e_30, _a, e_31, _b;
+        var e_36, _a, e_37, _b;
         if (cascadeSubtasks === void 0) { cascadeSubtasks = true; }
         if (task.fun)
             return uncompleteFunTask(task);
@@ -3057,12 +3309,12 @@ var GameBundle = (function () {
                     st.done = false;
                 }
             }
-            catch (e_30_1) { e_30 = { error: e_30_1 }; }
+            catch (e_36_1) { e_36 = { error: e_36_1 }; }
             finally {
                 try {
                     if (_d && !_d.done && (_a = _c.return)) _a.call(_c);
                 }
-                finally { if (e_30) throw e_30.error; }
+                finally { if (e_36) throw e_36.error; }
             }
             task.completedViaSubtasks = false;
         }
@@ -3072,12 +3324,12 @@ var GameBundle = (function () {
                 uncompleteOneTask(t);
             }
         }
-        catch (e_31_1) { e_31 = { error: e_31_1 }; }
+        catch (e_37_1) { e_37 = { error: e_37_1 }; }
         finally {
             try {
                 if (_f && !_f.done && (_b = _e.return)) _b.call(_e);
             }
-            finally { if (e_31) throw e_31.error; }
+            finally { if (e_37) throw e_37.error; }
         }
         var lostGoals = clawBackMilestone(reachedGoalCount(state.dailyCompleted), "lastDailyMilestone", GOAL_REWARD);
         var stats = state.achievements.stats;
@@ -3197,7 +3449,7 @@ var GameBundle = (function () {
         return true;
     }
     function purgeOldCompletedTasks() {
-        var e_32, _a;
+        var e_38, _a;
         var days = state.autoRemoveCompletedDays | 0;
         if (days <= 0)
             return;
@@ -3215,12 +3467,12 @@ var GameBundle = (function () {
                     other.groupId = null;
             }
         }
-        catch (e_32_1) { e_32 = { error: e_32_1 }; }
+        catch (e_38_1) { e_38 = { error: e_38_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_32) throw e_32.error; }
+            finally { if (e_38) throw e_38.error; }
         }
         state.tasks = state.tasks.filter(function (t) { return !removedIds.has(t.id); });
         emitToast("".concat(ICONS.trash, " Removed ").concat(removed.length, " completed task").concat(removed.length === 1 ? "" : "s", " older than ").concat(days, " days"));
@@ -3317,7 +3569,7 @@ var GameBundle = (function () {
         }
     };
     function editTask(id, updates) {
-        var e_33, _a;
+        var e_39, _a;
         var task = state.tasks.find(function (t) { return t.id === id; });
         if (!task)
             return;
@@ -3328,12 +3580,12 @@ var GameBundle = (function () {
                     EDIT_UPDATERS[key](task, updates[key]);
             }
         }
-        catch (e_33_1) { e_33 = { error: e_33_1 }; }
+        catch (e_39_1) { e_39 = { error: e_39_1 }; }
         finally {
             try {
                 if (_c && !_c.done && (_a = _b.return)) _a.call(_b);
             }
-            finally { if (e_33) throw e_33.error; }
+            finally { if (e_39) throw e_39.error; }
         }
         task.startedAt = 0;
         if (task.repeat !== "none" && !task.done) {
@@ -3576,7 +3828,7 @@ var GameBundle = (function () {
         return task.deadline - task.notifyBeforeMs <= now ? "past" : null;
     }
     // docs/game.js
-    var Game = __assign(__assign(__assign(__assign(__assign(__assign(__assign(__assign(__assign({}, game_constants_exports), game_state_exports), game_schedule_exports), game_progression_exports), game_rewards_exports), game_tasks_exports), game_shop_exports), game_rules_exports), game_notifications_exports);
+    var Game = __assign(__assign(__assign(__assign(__assign(__assign(__assign(__assign(__assign(__assign({}, game_constants_exports), game_state_exports), game_schedule_exports), game_progression_exports), game_pace_exports), game_rewards_exports), game_tasks_exports), game_shop_exports), game_rules_exports), game_notifications_exports);
     window.Game = Game;
     return __toCommonJS(game_exports);
 })();

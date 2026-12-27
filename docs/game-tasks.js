@@ -1,5 +1,6 @@
 import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BIN_DAYS, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, WEEKLY_GOAL_REWARD } from "./game-constants.js";
 import { normalizeRule } from "./game-rules.js";
+import { addEffort, payOut, removeEffort, rewardRate } from "./game-pace.js";
 import { applyFirstTaskBonus, maybeStartBoost } from "./game-progression.js";
 import { achievementProgressFromCompletion, announceAchievements, announceLevelUp, awardSubtask, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestones, grantXpAndCoins, reachedGoalCount, reachedWeeklyGoalCount, trackAchievement, trackDailyGoal, updateStreak } from "./game-rewards.js";
 import { isIgnored, isoWeekKey, nextDeadlineFor, nextOccurrence, repeatKey } from "./game-schedule.js";
@@ -504,10 +505,13 @@ function dropBrokenLinks() {
 function completeFunTask(task) {
   task.done = true;
   task.completedAt = Date.now();
-  task.reward = { coins: FUN_TASK_COINS, gems: 0, xp: FUN_TASK_XP };
-  grantXpAndCoins(FUN_TASK_COINS, 0, FUN_TASK_XP);
+  const rate = rewardRate();
+  const { coins, xp } = payOut(FUN_TASK_COINS * rate, FUN_TASK_XP * rate);
+  task.reward = { coins, gems: 0, xp, ...addEffort(FUN_TASK_XP) };
+  const leveledUp = grantXpAndCoins(coins, 0, xp);
   logCompletion(task, task.reward);
-  emitToast(`${ICONS.party} +${FUN_TASK_COINS} ${ICONS.coin}`);
+  emitToast(`${ICONS.party} +${coins} ${ICONS.coin}`);
+  if (leveledUp) announceLevelUp();
   announceAchievements(trackAchievement({
     totalCompleted: state.achievements.stats.totalCompleted + 1,
     funCompleted: state.achievements.stats.funCompleted + 1,
@@ -564,6 +568,8 @@ function completeTask(task) {
     chestId,
     firstTaskDay: firstBonus ? firstBonus.streak : 0,
     timeBonus: reward.timeBonus || 0,
+    effort: reward.effort,
+    effortDay: reward.effortDay,
   };
 
   announceAchievements(trackAchievement(achievementProgressFromCompletion(task, task.completedAt)));
@@ -593,9 +599,8 @@ function awardRatingBonus(task) {
   const base = task.reward;
   if (!base) return null;
   const bonus = {
-    coins: Math.round((base.coins || 0) * RATING_BONUS_RATE),
+    ...payOut((base.coins || 0) * RATING_BONUS_RATE, (base.xp || 0) * RATING_BONUS_RATE),
     gems: Math.round((base.gems || 0) * RATING_BONUS_RATE),
-    xp: Math.round((base.xp || 0) * RATING_BONUS_RATE),
   };
   if (!bonus.coins && !bonus.gems && !bonus.xp) return null;
   const leveledUp = grantXpAndCoins(bonus.coins, bonus.gems, bonus.xp);
@@ -646,6 +651,7 @@ function maybeAutoWeekReview(now = Date.now()) {
 
 function clawBackReward(reward) {
   if (!reward) return;
+  removeEffort(reward);
   state.coins = Math.max(0, state.coins - reward.coins);
   state.gems = Math.max(0, state.gems - reward.gems);
   state.xp = Math.max(0, state.xp - reward.xp);

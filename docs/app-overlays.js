@@ -588,6 +588,19 @@ function initOverlays() {
       : `${ICONS.trash} Automatic removal disabled`);
   });
 
+  els.resetRewardsBtn.addEventListener("click", async () => {
+    const ok = await ConfirmDialog.choices(
+      "Reset your coins, gems, level, chests, streak freezes and room items? Your tasks, streaks and achievements stay.",
+      [
+        { label: "Cancel", value: false, className: "confirm-cancel" },
+        { label: "Reset", value: true, className: "confirm-ok", focus: true },
+      ]);
+    if (!ok) return;
+    if (window.Room?.isExample()) els.exampleRoomBtn.click();
+    closeSettings();
+    showUndo("Rewards and inventory reset", Game.resetRewards());
+  });
+
   els.exportBtn.addEventListener("click", async () => {
     const filename = `todo-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const json = Game.exportState();
