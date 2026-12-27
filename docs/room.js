@@ -171,14 +171,14 @@ function createRoom(container, getSceneDesc) {
     }
     const e = extentAt(far);
     fitDistance = far;
-    camera.near = Math.max(1, far * 0.2);
+    camera.near = Math.max(1, far * 0.08);
     camera.far = far * 1.6 + 40;
     // Slide the picture so that the room sits in the middle of the free area.
     const offsetX = ((e.x0 + e.x1) / 4) * width;
     const offsetY = (-(e.y0 + e.y1) / 4) * height - inset / 2;
     camera.setViewOffset(width, height, offsetX, offsetY, width, height);
 
-    controls.minDistance = far * 0.3;
+    controls.minDistance = far * 0.22;
     controls.maxDistance = far * 1.15;
     if (relative) {
       controls.target.copy(center).add(pan);

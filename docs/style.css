@@ -474,13 +474,12 @@ body.actions-hidden .subtask-add { display: none; }
 .gems b { color: #00b894; }
 .level b { color: #e17055; }
 
-/* Reward boost: a thin loading bar at the very top of the sheet (in the
-   handle strip between the top section and the task tabs) that shrinks
-   from left to right with the remaining boost time. Absolutely positioned,
+/* Reward boost: a thin loading bar along the bottom edge of the top section,
+   right above the room view, that shrinks with the remaining boost time. Absolutely positioned,
    so no existing UI moves. */
 .boost-banner {
   position: absolute;
-  top: 0;
+  bottom: 0;
   left: 0;
   right: 0;
   height: 3px;
