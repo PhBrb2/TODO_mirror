@@ -5,6 +5,7 @@
 //   room-models.js       furniture and decorations, room-models-cozy.js and room-models-playful.js
 //                        the second and third collection, room-models-lounge.js and
 //                        room-models-treats.js the fourth
+//   room-looks.js        colours and materials the player bought for items
 //   room-parts.js        colours and building blocks of the models
 //   room-animations.js   items with moving parts
 //   room-animations-playful.js  items that do something when tapped, with room-birds.js,
@@ -83,6 +84,7 @@ function createRoom(container, getSceneDesc) {
       else Game.moveRoomItem(id, layout, room.size);
       refresh();
     },
+    onSelect: () => window.dispatchEvent(new CustomEvent("room-item-selected")),
     // Returns true if the tap did something else than selecting or turning the
     // item, "select" if it did something and the item should be selected as well.
     onItemTap(id, part) {
@@ -92,6 +94,7 @@ function createRoom(container, getSceneDesc) {
       }
       if (id === "cat") {
         room.pet.tap(part);
+        window.dispatchEvent(new CustomEvent("pet-tapped"));
         return true;
       }
       if (room.tap(id)) {
@@ -193,6 +196,20 @@ function createRoom(container, getSceneDesc) {
     fitView(false);
   }
 
+  // Brings an item close, or shows the whole room again (null).
+  function focusOn(id) {
+    fitView(false);
+    const item = room.items.get(id);
+    if (!item) return;
+    // The glow of the selection would tint the colours.
+    interaction.clearSelection();
+    const ball = new THREE.Box3().setFromObject(item.body.children[0]).getBoundingSphere(new THREE.Sphere());
+    const distance = (ball.radius * 1.5 + 0.8) / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
+    controls.target.copy(ball.center);
+    camera.position.copy(ball.center).addScaledVector(viewDirection, Math.max(controls.minDistance, Math.min(fitDistance, distance)));
+    controls.update();
+  }
+
   // Panning must not lose the room.
   function clampPan() {
     const reach = room.size * 0.6;
@@ -285,6 +302,8 @@ function createRoom(container, getSceneDesc) {
 
   return {
     refresh,
+    focusOn,
+    get selectedItem() { return interaction.getSelected(); },
     renderFrame,
     camera,
     get pet() { return room.pet; },
@@ -326,12 +345,27 @@ function setExample(shown) {
   window.Room.lastInstance.refresh();
 }
 
+// A look that is shown on an item without being bought: { itemId, lookId }.
+let triedLook = null;
+
+function tryLook(itemId, lookId) {
+  triedLook = lookId === null ? null : { itemId, lookId };
+  window.Room.lastInstance.refresh();
+}
+
+function wornLooks() {
+  const looks = Object.fromEntries(Object.entries(Game.state.looks).map(([id, { used }]) => [id, used]));
+  if (triedLook) looks[triedLook.itemId] = triedLook.lookId;
+  return looks;
+}
+
 function describeRoom() {
   const level = Game.levelFromXp(Game.state.xp);
   if (!examplePlacements) {
     return {
       size: roomSizeForLevel(level), placements: Game.state.placedItems, seed: Game.state.roomSeed, companion: Game.state.companion, chest: describeChest(),
       growth: Object.fromEntries(Object.keys(GROWTH).map((id) => [id, Game.plantGrowth(id)])),
+      looks: wornLooks(),
     };
   }
   return {
@@ -341,6 +375,7 @@ function describeRoom() {
     companion: Game.state.companion,
     chest: { state: "ready", fraction: 0 },
     growth: {}, // everything fully grown
+    looks: wornLooks(),
   };
 }
 
@@ -351,7 +386,7 @@ function tellGrowth(id) {
     : `${ICONS.herb} Fully grown and in bloom`);
 }
 
-window.Room = { create: createRoom, setExample, isExample: () => examplePlacements !== null };
+window.Room = { create: createRoom, setExample, tryLook, isExample: () => examplePlacements !== null };
 
 function nextChest() {
   const unopened = Game.state.chests.filter((c) => !c.opened);

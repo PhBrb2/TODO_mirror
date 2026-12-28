@@ -4,12 +4,14 @@ import { DOG_MODEL } from "./room-dog-model.js";
 import { VIEWER, between, envelope, pick } from "./room-pet-mind.js";
 import { wrap } from "./room-pet-body.js";
 import { PAWS, POSES } from "./room-pet-poses.js";
+import { treatActs } from "./room-pet-treats.js";
 
 const { clamp, smoothstep } = THREE.MathUtils;
 const RUN = 2.1; // speed, after the ball or just for fun
 const PAW_TIP = 0.35; // from the middle of the dog to its toes
 const KICK = { back: 0.32, swing: 0.13, down: 0.3 }; // seconds
 const BOW_REACH = 1.05; // to a ball it bows to
+const ON_NOSE = [0, 0.15, 0.45]; // from the head bone
 const MOUTH_REACH = 0.62; // from the middle of the dog to a ball it picks up
 
 // What differs from the postures of a cat, mostly the shorter tail.
@@ -25,6 +27,8 @@ const DOG_POSES = {
   // Chest on the floor, bottom in the air, head up.
   bow: { lift: 0.05, ahead: -0.16, pitch: -0.66, arch: -0.2, headUp: 0.1, headAhead: 0.02, headPitch: -0.1, tail: 1.75, tailCurl: 0.4, tailWave: 1.5, earLift: 0.12, mouth: 0.35 },
   paw: { ...POSES.sit, tail: -0.02, tailCurl: 0.3, tailSide: 0, tailWave: 1, roll: 0.05 },
+  // On its hind legs, paws in front of the chest.
+  beg: { ...POSES.sit, lift: -0.16, ahead: -0.02, pitch: 1.32, arch: 0.1, headUp: 0.04, headAhead: 0.06, tail: -0.02, tailCurl: 0.3, tailSide: 0, tailWave: 1.2, mouth: 0.3 },
   // Nose on the floor.
   low: { lift: -0.06, pitch: -0.2, headPitch: 0.55, headUp: -0.2, headAhead: 0.1, tail: 1.1, tailCurl: 0.5, tailWave: 0.9 },
 };
@@ -40,13 +44,18 @@ const DOG_PAWS = {
     frontL: { x: 0.17, y: 0.075, z: 0.4 }, frontR: { x: -0.17, y: 0.075, z: 0.4 },
     backL: { x: 0.17, y: 0.08, z: -0.36 }, backR: { x: -0.17, y: 0.08, z: -0.36 },
   },
+  beg: {
+    ...PAWS.sit,
+    frontL: { x: 0.12, y: 0.56, z: 0.3, free: 1, flex: 0.9 }, frontR: { x: -0.12, y: 0.56, z: 0.3, free: 1, flex: 0.9 },
+  },
   scratch: { ...PAWS.sit, backL: { x: 0.47, y: 0.68, z: 0.1, free: 1, flex: 0.6, out: 1.6 } },
   paw: { ...PAWS.sit, frontR: { x: -0.13, y: 0.42, z: 0.52, free: 0.6, flex: -0.5 } },
 };
 
 // What the dog does on its own account. pet: the tools that room-pet-mind.js gives it.
 function manners(pet) {
-  const { body, effects, extra, extraPaws, pos, focus, viewer, touch, towards, point, walkTo, climbUp, faceViewer, lookAround, sit, ball } = pet;
+  const { body, effects, extra, extraPaws, pos, focus, viewer, touch, towards, point, walkTo, climbUp, faceViewer, lookAround, sit, ball, rollOver, treats } = pet;
+  const { hand, come, munch, savor, approach, snap, dine, sitAndCatch } = treatActs(pet, { hurry: RUN });
 
   function* bark(times = 2, onBark = () => {}) {
     for (let i = 0; i < times; i++) {
@@ -386,7 +395,129 @@ function manners(pet) {
     body.lookAt(null);
   }
 
+  // ---- Treats ------------------------------------------------------------------------
+
+  // Balances the biscuit on its nose, waits, and catches it.
+  function* balanceBiscuit() {
+    yield* come();
+    yield* faceViewer(0.5);
+    body.setPose("sit", { tailWave: 1.2 });
+    body.lookAt(viewer());
+    yield* body.hold(0.4);
+    body.lookAt(null);
+    body.setPose("sit", { headPitch: -0.12, tailWave: 0.3 });
+    treats.toss("snack", hand(), { goal: ON_NOSE, seconds: 1, height: 0.5, turns: 1 });
+    while (!treats.landed) yield;
+    // Holds its breath. Only the tail can't wait.
+    for (let t = 0, total = 2.6; t < total;) {
+      t += yield;
+      extra.headRoll += Math.sin(t * 3.2) * 0.05;
+      extra.headUp -= Math.exp(-t * 9) * 0.03;
+      extra.tailWave += smoothstep(t, 0.8, total) * 1.2;
+      extra.lift += Math.sin(t * 40) * 0.002 * smoothstep(t, 1, total);
+    }
+    treats.flip(0.75, 0.75, 2);
+    for (let t = 0; !treats.landed;) {
+      t += yield;
+      const jerk = Math.exp(-t * 9) * Math.min(1, t * 20);
+      extra.headPitch -= jerk * 0.45 + smoothstep(t, 0.15, 0.4) * 0.3;
+      extra.headUp += jerk * 0.05;
+      extra.mouth += smoothstep(t, 0.25, 0.6) * 0.9;
+    }
+    yield* munch(1.4);
+    yield* savor();
+  }
+
+  // Wolfs it down so fast that the bowl slides over the floor, and it has to follow.
+  function* wolfDown() {
+    const done = yield* dine(4.2, (t, dt, env) => {
+      const gulp = Math.sin(t * 17);
+      extra.mouth += (0.45 + gulp * 0.4) * env;
+      extra.headPitch += gulp * 0.09 * env;
+      extra.headUp += gulp * 0.02 * env;
+      extra.headYaw += Math.sin(t * 4.3) * 0.16 * env;
+      wag(t, 4.2);
+      const push = Math.max(0, gulp) * 0.045 * dt * env;
+      treats.slide(Math.sin(body.heading) * push, Math.cos(body.heading) * push);
+    });
+    if (!done) yield* sitAndCatch("snack");
+  }
+
+  function* whirl() {
+    body.lookAt(null);
+    body.setPose("stand", { tailWave: 1.3 });
+    yield* body.hold(0.2);
+    yield* body.spin(Math.random() < 0.5 ? 2 : -2);
+    yield* body.hold(0.3);
+  }
+
+  // Shows what it can do and gets a sausage for it.
+  function* showTricks() {
+    yield* come();
+    yield* faceViewer(0.3);
+    body.setPose("sit", { tailWave: 1.2 });
+    body.lookAt(viewer());
+    yield* body.hold(0.4);
+    yield* bark(1);
+    yield* whirl();
+    yield* faceViewer(0.3);
+    body.lookAt(viewer());
+    if (pet.seat || Math.random() < 0.5) yield* givePaw();
+    else {
+      yield* rollOver();
+      yield* faceViewer(0.3);
+    }
+    body.setPose("sit", { tailWave: 1 });
+    yield* body.hold(0.4);
+    // The best one comes last.
+    body.lookAt(viewer());
+    body.setPose("beg");
+    for (let t = 0, total = 2; t < total;) {
+      t += yield;
+      const beat = Math.sin(t * 12) * 0.035 * envelope(t - 0.5, total - 0.5);
+      extraPaws.frontL = [0, beat, 0];
+      extraPaws.frontR = [0, beat, 0];
+      extra.roll += Math.sin(t * 3) * 0.03;
+    }
+    treats.toss("special", hand(), { seconds: 0.9, height: 0.6 });
+    yield* snap(0.9);
+    yield* body.hold(0.25);
+    yield* munch(2);
+    yield* savor();
+  }
+
+  // Jumps up at somebody, licks their hands, and wants its belly rubbed.
+  function* affection() {
+    yield* approach();
+    body.setPose("beg", { happy: 1, headPitch: -0.15, headAhead: 0.12, tailWave: 1.6 }, 1.5);
+    effects.hearts(3, 0.6); // once it is up
+    for (let t = 0, total = 2.8; t < total;) {
+      t += yield;
+      const env = envelope(t, total, 0.4);
+      const lick = Math.max(0, Math.sin(t * 11));
+      extra.mouth += (0.2 + lick * 0.25) * env;
+      extra.tongue += lick * env;
+      extra.headPitch -= lick * 0.16 * env;
+      extra.headRoll += Math.sin(t * 2.4) * 0.22 * env;
+      extra.roll += Math.sin(t * 2.4) * 0.05 * env;
+      // Its paws reach for them.
+      const paddle = Math.sin(t * 8) * 0.05;
+      extraPaws.frontL = [0, (0.12 + paddle) * env, 0.16 * env];
+      extraPaws.frontR = [0, (0.12 - paddle) * env, 0.16 * env];
+      wag(t, total);
+    }
+    body.setPose("stand", { happy: 1, tailWave: 1.6 });
+    yield* wiggle(1.2);
+    if (!pet.seat && Math.random() < 0.5) {
+      effects.hearts(2);
+      yield* rollOver();
+    }
+    yield* pant(between(1.5, 2.5));
+  }
+
   return {
+    affection,
+    treats: { snack: balanceBiscuit, bowl: wolfDown, special: showTricks },
     speak: () => bark(2),
     * idle() { yield* pick([givePaw, () => pant(5), tilt])(); },
     beforeSleep: dig,
@@ -500,6 +631,7 @@ export const DOG = {
   model: DOG_MODEL,
   poses: DOG_POSES,
   paws: DOG_PAWS,
+  mouth: [0, -0.06, 0.4], // see room-cat.js
   walkSpeed: 1.1,
   wag: {
     hips: 0.07,

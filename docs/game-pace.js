@@ -1,9 +1,9 @@
-import { FUN_TASK_XP, XP_REWARD } from "./game-constants.js";
+import { EFFORT, FUN_TASK_EFFORT } from "./game-constants.js";
 import { state } from "./game-state.js";
 
 // Rewards depend on how much the player usually gets done, because everyone cuts
-// their work into tasks of a different size. "Effort" is the unscaled XP of what
-// was completed on a day; the usual day is its rolling average.
+// their work into tasks of a different size. "Effort" is how much work was
+// completed on a day (see EFFORT); the usual day is its rolling average.
 
 // Effort of a day with about 10 tasks of mixed difficulty: pays the listed rewards.
 const REFERENCE_EFFORT = 80;
@@ -91,7 +91,7 @@ function paceFromLog(log, startHour) {
     if (!entry.completedAt) continue;
     const day = dayNumber(entry.completedAt, startHour);
     pace.firstDay = pace.firstDay === null ? day : Math.min(pace.firstDay, day);
-    pace.effort[day] = (pace.effort[day] || 0) + (XP_REWARD[entry.difficulty] ?? FUN_TASK_XP);
+    pace.effort[day] = (pace.effort[day] || 0) + (EFFORT[entry.difficulty] ?? FUN_TASK_EFFORT);
   }
   return pace;
 }

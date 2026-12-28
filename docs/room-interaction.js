@@ -10,7 +10,7 @@ const DOUBLE_TAP_MS = 320;
 const COLOR_SELECTED = 0x5b8cff;
 const COLOR_BLOCKED = 0xff5a4d;
 
-export function createInteraction({ camera, domElement, room, setCameraEnabled, onMove, onItemTap, onBackgroundDoubleTap }) {
+export function createInteraction({ camera, domElement, room, setCameraEnabled, onMove, onSelect, onItemTap, onBackgroundDoubleTap }) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const point = new THREE.Vector3();
@@ -54,6 +54,7 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
     deselect();
     selected = id;
     setGlow(id, COLOR_SELECTED);
+    onSelect();
   }
 
   function deselect() {
@@ -189,6 +190,7 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
     if (moved || ev.type === "pointercancel") return;
     if (!id) {
       deselect();
+      onSelect();
       const now = performance.now();
       if (now - lastBackgroundTap < DOUBLE_TAP_MS) onBackgroundDoubleTap();
       lastBackgroundTap = now;
@@ -217,9 +219,13 @@ export function createInteraction({ camera, domElement, room, setCameraEnabled, 
   return {
     isDragging: () => Boolean(drag),
     getSelected: () => selected,
+    clearSelection: deselect,
     // Called after the room was updated from the saved state.
     sync() {
-      if (selected && !room.items.has(selected)) selected = null;
+      if (selected && !room.items.has(selected)) {
+        selected = null;
+        onSelect();
+      }
       if (drag && !room.items.has(drag.id)) drag = null;
     },
     dispose() {

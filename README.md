@@ -16,7 +16,11 @@ The room arranges itself: `docs/room-arrange.js` gives every free spot points (f
 
 An animation with a `tap` function plays when the item is tapped. Items in `GROWTH` (`docs/game-constants.js`) grow with the days since they were bought and the tasks completed since then.
 
-The companion is a cat or a dog, chosen on its card in the shop. Both share the `docs/room-pet*.js` files: `room-pet-rig.js` and `room-pet-poses.js` move the bones, `room-pet-body.js` walks and jumps, `room-pet-nav.js` knows where it can walk and sit, `room-pet-space.js` checks its jumps against the real shapes of the furniture, `room-pet-mind.js` decides what it does next, and `room-pet-ball.js` is the ball the dog fetches. What makes a cat a cat and a dog a dog is in `room-cat.js` and `room-dog.js` (behaviour) and `room-cat-model.js` and `room-dog-model.js` (looks). To let it sit on a new item, add the item to `SEATS` in `room-pet-nav.js`; dogs only use soft seats. To let an item react to it, see `reacting` in `docs/room-animation-parts.js`. Tap the companion to pet it, tap the ball to throw it, and tap the ivy in bloom to send the cat after a butterfly.
+The companion is a cat or a dog, chosen on its card in the shop. Both share the `docs/room-pet*.js` files: `room-pet-rig.js` and `room-pet-poses.js` move the bones, `room-pet-body.js` walks and jumps, `room-pet-nav.js` knows where it can walk and sit, `room-pet-space.js` checks its jumps against the real shapes of the furniture, `room-pet-mind.js` decides what it does next, and `room-pet-ball.js` is the ball the dog fetches, and `room-pet-treats.js` holds the treats and how they are eaten. What makes a cat a cat and a dog a dog is in `room-cat.js` and `room-dog.js` (behaviour) and `room-cat-model.js` and `room-dog-model.js` (looks). To let it sit on a new item, add the item to `SEATS` in `room-pet-nav.js`; dogs only use soft seats. To let an item react to it, see `reacting` in `docs/room-animation-parts.js`. Treats (`TREATS` in `docs/game-constants.js`) are bought again and again, in the shop or in the bar that opens when the companion is tapped (`docs/app-treats.js`). Each one comes with a trick, see `treats` in `room-cat.js` and `room-dog.js`, followed by a thank-you (`affection`); if the room changes meanwhile, the pet starts over, so a treat that was paid for is never lost.
+
+Tap the companion to pet it, tap the ball to throw it, and tap the ivy in bloom to send the cat after a butterfly.
+
+Every item except the companion can get another look for coins. The looks and their prices are in `LOOKS` and `LOOK_PRICES` (`docs/game-constants.js`), the panel is `docs/app-looks.js`, and `docs/room-looks.js` repaints the main part of the model. A new item needs an entry in `MAIN_PARTS` there, and in `LOOK_SOFT_ITEMS` if it is soft.
 
 Tap an item to select it, tap it again to turn it, drag it to move it. Items that do something when they are tapped turn with a double tap instead. Drag anywhere else to pan, pinch to zoom, double-tap the background to reset the view.
 
@@ -49,13 +53,32 @@ The native side runs the game logic from `game-bundle.js` in Rhino; run `npm run
 
 ## AI assistant support (AppFunctions)
 
-The Android app exposes functions to on-device AI assistants (Android 16+, e.g. Gemini) via [AppFunctions](https://developer.android.com/ai/appfunctions). The native side is a local Capacitor plugin in `plugins/todo-assistant/` (generated into `android/` by `cap sync`, uses `androidx.appfunctions:1.0.0-beta01` with KSP 2.3.3 on AGP 9 / compileSdk 37). Functions bridge into the WebView: `window.todoAssistant` in `docs/assistant-bridge.js` calls the regular game functions.
+The Android app exposes functions to on-device AI assistants (Android 16+, e.g. Gemini) via [AppFunctions](https://developer.android.com/ai/appfunctions), so tasks can be managed by voice:
 
-Current test function: `createTestTask` creates a task with fixed settings (title "🧪 Assistant test task", easy, todo list). Verify on a device with:
+| Function | Purpose |
+| --- | --- |
+| `listOpenTasks` | All open tasks, for the assistant to find the one the user talks about |
+| `listCompletedTasks` | The last 50 completed tasks, and when repeating ones open again |
+| `getTaskDetails` | One task: deadline, streak and when it ends, open and completed subtasks |
+| `suggestTasks` | What to do next: the Highlight tab with the reasons for each task |
+| `completeTask` | Completes a task or subtask by id and pays out the reward |
+| `createTask` | Title, and optionally deadline, difficulty, importance, repeat, group, fun |
+| `updateTask` | Changes title, deadline, difficulty, importance, repeat or group |
+| `undoLastAction` | Takes back the last of up to 10 actions by an assistant (`state.assistantActions`) |
+
+The assistant matches what the user said to a task itself; the app only accepts ids. `res/xml/app_metadata.xml` and the KDoc in `TodoAppFunctionService.kt` tell it to ask back when more than one task could be meant.
+
+The native side is a local Capacitor plugin in `plugins/todo-assistant/` (generated into `android/` by `cap sync`, uses `androidx.appfunctions` with KSP on AGP 9 / compileSdk 37). The logic is in `docs/game-assistant.js`, and `AssistantRunner.kt` runs it where the state is at that moment:
+
+- **App open:** in the WebView, through `window.todoAssistant.run` (`docs/assistant-bridge.js`).
+- **App closed:** in Rhino with `game-bundle.js`, on the mirrored state. The new state is stored in the mirror and flagged; when the app starts, `adoptAssistantState()` (`docs/native-bridge.js`) takes it over before the state is loaded.
+
+Verify on a device (open the app once first):
 
 ```bash
 adb shell cmd app_function list-app-functions --package dev.phbrb.todo
-adb shell "cmd app_function execute-app-function --package dev.phbrb.todo --function 'dev.phbrb.todo.assistant.BaseTodoAppFunctionService#createTestTask' --parameters '{}'"
+adb shell "cmd app_function execute-app-function --package dev.phbrb.todo --function 'dev.phbrb.todo.assistant.BaseTodoAppFunctionService#listOpenTasks' --parameters '{}'"
+adb shell "cmd app_function execute-app-function --package dev.phbrb.todo --function 'dev.phbrb.todo.assistant.BaseTodoAppFunctionService#createTask' --parameters '{\"title\": \"Buy milk\"}'"
 ```
 
 Note: assistant-side (Gemini) access to AppFunctions is in limited preview; the `adb` commands above work regardless.

@@ -2,8 +2,10 @@ import * as Game from "./game.js";
 import { AppUI } from "./app-state.js";
 import { closeUndo, renderBalances, showToast, showUndo } from "./app-ui.js";
 import { render } from "./app-list.js";
+import { canCustomize, openLooks } from "./app-looks.js";
 import { buildSelect } from "./app-util.js";
 import { exportBackupFile, isNative, notificationPermissionStatus, openNotificationSettings } from "./native-bridge.js";
+import { treatCard } from "./app-treats.js";
 import { ICONS } from "./game-icons.js";
 
 const ACHIEVEMENT_STAT_KEYS = {
@@ -36,7 +38,7 @@ function shopEmoji(item) {
   return Game.COMPANIONS.find((companion) => companion.id === Game.state.companion).emoji;
 }
 
-function shopItemNode(item, onBuy) {
+function shopItemNode(item, { onBuy, onCustomize }) {
   const card = document.createElement("div");
   card.className = "shop-item";
   const owned = Game.itemIsOwned(item.id);
@@ -61,6 +63,13 @@ function shopItemNode(item, onBuy) {
     tag.className = "item-lock";
     tag.textContent = ICONS.checkMark + " owned";
     card.appendChild(tag);
+    if (canCustomize(item.id)) {
+      const customize = document.createElement("button");
+      customize.type = "button";
+      customize.textContent = `${ICONS.palette} Customize`;
+      customize.addEventListener("click", () => onCustomize(item));
+      card.appendChild(customize);
+    }
   } else if (!unlockable) {
     const lock = document.createElement("div");
     lock.className = "item-lock";
@@ -239,6 +248,9 @@ function renderShop(ctx) {
     shopContent.appendChild(streakFreezeNode(ctx));
     shopContent.appendChild(iceAgeNode(ctx));
   }
+  if (ctx.shopTab === "shop" && ["all", "pets"].includes(ctx.shopFilter) && Game.itemIsOwned(Game.COMPANION_ITEM_ID)) {
+    for (const treat of Game.TREATS) shopContent.appendChild(treatCard(treat, ctx.onTreatGiven));
+  }
   const onTab = ctx.shopTab === "shop"
     ? Game.SHOP_ITEMS
     : Game.SHOP_ITEMS.filter((it) => Game.itemIsOwned(it.id));
@@ -255,7 +267,7 @@ function renderShop(ctx) {
     shopContent.appendChild(empty);
   }
   for (const item of items) {
-    shopContent.appendChild(shopItemNode(item, ctx.onBuy));
+    shopContent.appendChild(shopItemNode(item, ctx));
   }
   renderBalances();
 }
@@ -466,6 +478,11 @@ function initOverlays() {
         showToast("Not enough coins/gems " + ICONS.brokenHeart);
       }
       renderShop(ctx);
+    },
+    onTreatGiven: () => closeShop(),
+    onCustomize(item) {
+      closeShop();
+      openLooks(item.id);
     },
     onBuyFreeze() {
       const result = Game.buyStreakFreeze();

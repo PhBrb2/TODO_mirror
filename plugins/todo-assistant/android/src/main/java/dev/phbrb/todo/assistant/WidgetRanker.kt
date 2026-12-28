@@ -9,7 +9,8 @@ import org.mozilla.javascript.ScriptableObject
  * Runs the bundled game logic (assets/game-bundle.js, generated from docs/game-*.js
  * by scripts/build-game-bundle.mjs) in Rhino, so the widget can recompute the
  * current highlight ranking natively while the app is closed, and so a firing
- * deadline notification can be checked against the current state.
+ * deadline notification can be checked against the current state and an AI
+ * assistant can work with the tasks.
  */
 object WidgetRanker {
     private const val TAG = "WidgetRanker"
@@ -47,6 +48,16 @@ object WidgetRanker {
         })()
     """
 
+    private const val RUN_ASSISTANT_FUNCTION = """
+        (function () {
+            var saved = GameBundle.loadState();
+            if (!saved) return null;
+            Object.assign(GameBundle.state, saved);
+            var result = GameBundle.runAssistantFunction(FUNCTION_NAME, JSON.parse(ARGS_JSON));
+            return JSON.stringify({ result: result, state: GameBundle.exportState(), upcoming: GameBundle.upcomingNotifications() });
+        })()
+    """
+
     /** @return widget payload JSON array string, or null on failure */
     fun computeWidgetJson(context: Context, stateJson: String): String? =
         evaluate(context, stateJson, COMPUTE)
@@ -57,6 +68,13 @@ object WidgetRanker {
      */
     fun checkNotifications(context: Context, stateJson: String, dueJson: String, now: Long): String? =
         evaluate(context, stateJson, CHECK_NOTIFICATIONS, mapOf("DUE_JSON" to dueJson, "NOW_MS" to now.toDouble()))
+
+    /**
+     * Runs an assistant function (docs/game-assistant.js) on the mirrored state.
+     * @return `{result, state, upcoming}` JSON string, or null on failure
+     */
+    fun runAssistantFunction(context: Context, stateJson: String, name: String, argsJson: String): String? =
+        evaluate(context, stateJson, RUN_ASSISTANT_FUNCTION, mapOf("FUNCTION_NAME" to name, "ARGS_JSON" to argsJson))
 
     private fun evaluate(
         context: Context,
@@ -80,7 +98,7 @@ object WidgetRanker {
             inputs.forEach { (name, value) -> ScriptableObject.putProperty(scope, name, value) }
             cx.evaluateString(scope, SHIM, "shim.js", 1, null)
             cx.evaluateString(scope, bundle, "game-bundle.js", 1, null)
-            RhinoContext.toString(cx.evaluateString(scope, script, "compute.js", 1, null))
+            cx.evaluateString(scope, script, "compute.js", 1, null)?.let { RhinoContext.toString(it) }
         } catch (e: Exception) {
             Log.e(TAG, "evaluating the game bundle failed", e)
             null

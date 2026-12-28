@@ -103,4 +103,4 @@ function initActionsToggle() {
 
 initActionsToggle = initActionsToggle;
 
-export { SHEET_MIN_VH, SHEET_TOP_GAP_PX, applySheetHeightVh, getSheetMaxVh, getVhPx, initActionsToggle, initUiSheet, setGlobalEditMode, vhProbeEl };
+export { SHEET_MIN_VH, SHEET_TOP_GAP_PX, applySheetHeightVh, currentSheetVh, getSheetMaxVh, getVhPx, initActionsToggle, initUiSheet, setGlobalEditMode, vhProbeEl };

@@ -8,6 +8,7 @@ import * as tasks from "./game-tasks.js";
 import * as shop from "./game-shop.js";
 import * as rules from "./game-rules.js";
 import * as notifications from "./game-notifications.js";
+import * as assistant from "./game-assistant.js";
 
 const Game = {
   ...constants,
@@ -20,6 +21,7 @@ const Game = {
   ...shop,
   ...rules,
   ...notifications,
+  ...assistant,
 };
 
 window.Game = Game;
@@ -34,4 +36,5 @@ export * from "./game-tasks.js";
 export * from "./game-shop.js";
 export * from "./game-rules.js";
 export * from "./game-notifications.js";
+export * from "./game-assistant.js";
 export { Game };

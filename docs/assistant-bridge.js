@@ -1,14 +1,8 @@
-import { addTask, highlightTasks, sortHighlights } from "./game-tasks.js";
+import { runAssistantFunction } from "./game-assistant.js";
+import { highlightTasks, sortHighlights } from "./game-tasks.js";
 import { upcomingNotifications } from "./game-notifications.js";
 import { exportState } from "./game-state.js";
 import { HIGHLIGHT_COUNT, importanceColor } from "./game-constants.js";
-import { ICONS } from "./game-icons.js";
-
-function createTestTask() {
-  const title = ICONS.testTube + " Assistant test task";
-  const taskId = addTask(title, "easy", "none", null, 3, false, 0);
-  return { taskId, title };
-}
 
 // The widget shows the same highlights as the app's Highlight tab.
 const WIDGET_MAX_ITEMS = HIGHLIGHT_COUNT;
@@ -23,7 +17,8 @@ function assistantPlugin() {
 }
 
 // One-way mirror: localStorage -> native DataStore. The WebView stays the
-// source of truth; native (widget, app functions) only reads the mirror.
+// source of truth while the app is open. While it is closed, an AI assistant can
+// change the mirror; adoptAssistantState() in native-bridge.js takes that over.
 function mirrorStateToNative(stateJson) {
   const plugin = assistantPlugin();
   if (!plugin) return;
@@ -37,7 +32,7 @@ function mirrorStateToNative(stateJson) {
   }
 }
 
-window.todoAssistant = { createTestTask, mirrorStateToNative };
+window.todoAssistant = { run: runAssistantFunction, mirrorStateToNative };
 window.__mirrorStateHook = mirrorStateToNative;
 // Initial mirror in case saveState already ran before this module loaded.
 mirrorStateToNative(exportState());

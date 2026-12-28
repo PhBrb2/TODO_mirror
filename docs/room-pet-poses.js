@@ -7,6 +7,9 @@ export const POSES = {
   // Low and ready: before a jump, and while stalking.
   crouch: { lift: -0.13, pitch: -0.05, headUp: -0.13, headAhead: 0.05, tail: 0.1, tailCurl: 0.25, earBack: 0.1, arch: 0.15 },
 
+  // From a bowl on the floor.
+  eat: { lift: -0.07, pitch: -0.24, headPitch: 0.72, headUp: -0.27, headAhead: 0.1, eyes: 0.6 },
+
   sit: { lift: -0.225, ahead: 0.12, pitch: 0.95, arch: 0.45, headUp: -0.05, headAhead: 0.17, tail: -0.14, tailCurl: 0.2, tailSide: 2.9, puff: 0.1 },
 
   // Paws tucked in, like a loaf of bread.

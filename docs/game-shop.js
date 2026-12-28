@@ -1,7 +1,7 @@
-import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, COMPANIONS, GROWTH, ICE_AGE_OPTIONS, SEEDLING, SHOP_ITEMS, STREAK_FREEZE_GEM_COST } from "./game-constants.js";
+import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, COMPANIONS, COMPANION_ITEM_ID, GROWTH, ICE_AGE_OPTIONS, LOOKS, LOOK_FREE_ITEM_PRICE, LOOK_PRICES, SEEDLING, SHOP_ITEMS, STREAK_FREEZE_GEM_COST, TREATS } from "./game-constants.js";
 import { levelFromXp } from "./game-progression.js";
 import { announceAchievements, earnChest, trackAchievement } from "./game-rewards.js";
-import { emitRender, emitToast, itemIsOwned, normalizePlaced, saveState, state } from "./game-state.js";
+import { emitRender, emitToast, itemIsOwned, lookFits, normalizePlaced, saveState, state } from "./game-state.js";
 import { ICONS } from "./game-icons.js";
 
 function shopItemById(id) {
@@ -64,12 +64,70 @@ function plantGrowth(id) {
   return Math.min(1, SEEDLING + (1 - SEEDLING) * (days / GROWTH[id].days + tasks / GROWTH[id].tasks));
 }
 
+function looksFor(itemId) {
+  return LOOKS.filter((look) => lookFits(itemId, look));
+}
+
+function lookPrice(itemId, lookId) {
+  const base = shopItemById(itemId).costCoins || LOOK_FREE_ITEM_PRICE;
+  return Math.round((base * LOOK_PRICES[LOOKS.find((look) => look.id === lookId).kind]) / 10) * 10;
+}
+
+// The look an item wears, or null for the original one.
+function currentLook(itemId) {
+  return state.looks[itemId]?.used ?? null;
+}
+
+// null is the original look, which everyone has.
+function lookIsOwned(itemId, lookId) {
+  return lookId === null || Boolean(state.looks[itemId]?.owned.includes(lookId));
+}
+
+// Buys a look for an item and puts it on.
+function buyLook(itemId, lookId) {
+  if (!itemIsOwned(itemId) || !looksFor(itemId).some((look) => look.id === lookId)) return { ok: false, reason: "unknown" };
+  if (lookIsOwned(itemId, lookId)) return { ok: false, reason: "owned" };
+  const price = lookPrice(itemId, lookId);
+  if (state.coins < price) return { ok: false, reason: "coins" };
+  state.coins -= price;
+  state.achievements.stats.coinsSpent += price;
+  state.looks[itemId] = { used: lookId, owned: [...(state.looks[itemId]?.owned ?? []), lookId] };
+  announceAchievements(trackAchievement({}));
+  saveState();
+  return { ok: true };
+}
+
+// Puts on a look that is already owned, as often as the player likes.
+function wearLook(itemId, lookId) {
+  if (!state.looks[itemId] || !lookIsOwned(itemId, lookId)) return { ok: false, reason: "not owned" };
+  state.looks[itemId].used = lookId;
+  saveState();
+  return { ok: true };
+}
+
 // Cat or dog: which of them the companion is.
 function setCompanion(id) {
   if (!COMPANIONS.some((c) => c.id === id) || state.companion === id) return;
   state.companion = id;
   saveState();
   emitRender();
+}
+
+// Name, emoji and trick of a treat, which depend on the companion.
+function treatFor(treat) {
+  return treat[state.companion];
+}
+
+function buyTreat(id) {
+  const treat = TREATS.find((t) => t.id === id);
+  if (!treat) return { ok: false, reason: "unknown" };
+  if (!itemIsOwned(COMPANION_ITEM_ID)) return { ok: false, reason: "no pet" };
+  if (state.coins < treat.costCoins) return { ok: false, reason: "coins" };
+  state.coins -= treat.costCoins;
+  state.achievements.stats.coinsSpent += treat.costCoins;
+  announceAchievements(trackAchievement({}));
+  saveState();
+  return { ok: true };
 }
 
 function itemPlacement(itemId) {
@@ -122,4 +180,4 @@ function moveRoomItem(itemId, layout, size) {
   return { ok: true };
 }
 
-export { buyIceAge, buyStreakFreeze, defaultPlaceItem, itemIsUnlockable, itemPlacement, keepAutoSpots, moveRoomItem, plantGrowth, purchaseItem, rearrangeRoom, setCompanion, shopItemById };
+export { buyIceAge, buyLook, buyStreakFreeze, buyTreat, currentLook, defaultPlaceItem, itemIsUnlockable, itemPlacement, keepAutoSpots, lookIsOwned, lookPrice, looksFor, moveRoomItem, plantGrowth, purchaseItem, rearrangeRoom, setCompanion, shopItemById, treatFor, wearLook };

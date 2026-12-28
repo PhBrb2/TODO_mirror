@@ -8,6 +8,7 @@
 //   room-pet-space.js          what is solid
 //   room-pet-mind.js           what it does and when
 //   room-pet-ball.js           the ball it plays with
+//   room-pet-treats.js         treats, and how it eats them
 import * as THREE from "three";
 import { CAT } from "./room-cat.js";
 import { DOG } from "./room-dog.js";
@@ -17,16 +18,21 @@ import { createPetMind } from "./room-pet-mind.js";
 import { SIGHTS, createNav } from "./room-pet-nav.js";
 import { FEET } from "./room-pet-model.js";
 import { createPetRig } from "./room-pet-rig.js";
+import { createTreats } from "./room-pet-treats.js";
 
 const SPECIES = { cat: CAT, dog: DOG };
 
-const HEART_SECONDS = 1.7;
+const HEART_SECONDS = 2.4;
+const HEART_SIZE = 0.2;
 const SNORE_SECONDS = 3;
+const PURR_SECONDS = 0.7;
 
-function symbol(draw) {
+// sharpness: more pixels, for fine lines.
+function symbol(draw, sharpness = 1) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 96;
+  canvas.width = canvas.height = 96 * sharpness;
   const ctx = canvas.getContext("2d");
+  ctx.scale(sharpness, sharpness);
   ctx.translate(48, 48);
   draw(ctx);
   const texture = new THREE.CanvasTexture(canvas);
@@ -34,23 +40,16 @@ function symbol(draw) {
   return texture;
 }
 
+// A plain, slightly uneven heart, as if cut out of felt.
 function drawHeart(ctx) {
-  const shape = (k) => {
-    ctx.beginPath();
-    ctx.moveTo(0, 30 * k);
-    ctx.bezierCurveTo(-52 * k, -4 * k, -28 * k, -42 * k, 0, -17 * k);
-    ctx.bezierCurveTo(28 * k, -42 * k, 52 * k, -4 * k, 0, 30 * k);
-    ctx.closePath();
-  };
-  shape(1.28);
-  ctx.fillStyle = "#fff6f2";
-  ctx.fill();
-  shape(1);
-  ctx.fillStyle = "#ff6f86";
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.75)";
   ctx.beginPath();
-  ctx.ellipse(-15, -13, 7, 4.5, -0.7, 0, Math.PI * 2);
+  ctx.moveTo(-2, 33);
+  ctx.bezierCurveTo(-46, 2, -38, -31, -17, -31);
+  ctx.bezierCurveTo(-7, -31, -1, -24, 1, -16);
+  ctx.bezierCurveTo(5, -26, 13, -32, 21, -30);
+  ctx.bezierCurveTo(40, -26, 40, 4, -2, 33);
+  ctx.closePath();
+  ctx.fillStyle = "#cf5f62";
   ctx.fill();
 }
 
@@ -68,9 +67,21 @@ function drawZ(ctx) {
   }
 }
 
-// Hearts and Zs that rise from its head.
+// Short wavy lines on both sides, for something that purrs.
+function drawHum(ctx) {
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = "#8a5a48";
+  for (const side of [-1, 1]) for (const [y, from, to] of [[-3, 31, 47], [6, 30, 44]]) {
+    ctx.beginPath();
+    for (let x = from; x <= to; x += 0.5) ctx.lineTo(side * x, y + Math.sin((x - from) * 0.72) * 2.1);
+    ctx.stroke();
+  }
+}
+
+// Hearts and Zs that rise from its head, and the hum of a purring cat.
 function createEffects(parent, head) {
-  const maps = { heart: symbol(drawHeart), snore: symbol(drawZ) };
+  const maps = { heart: symbol(drawHeart), snore: symbol(drawZ), purr: symbol(drawHum, 4) };
   const flying = [];
   const at = new THREE.Vector3();
 
@@ -81,11 +92,18 @@ function createEffects(parent, head) {
     flying.push({ kind, sprite, t: -delay, from: null, drift: Math.random() * Math.PI * 2, side });
   }
 
+  function remove(f) {
+    parent.remove(f.sprite);
+    f.sprite.material.dispose();
+    flying.splice(flying.indexOf(f), 1);
+  }
+
   return {
-    hearts(count) {
-      for (let i = 0; i < count; i++) rise("heart", i * 0.3, (i % 2 ? 1 : -1) * (0.5 + 0.5 * Math.random()));
+    hearts(count, delay = 0) {
+      for (let i = 0; i < count; i++) rise("heart", delay + i * 0.75, (i % 2 ? 1 : -1) * (0.5 + 0.5 * Math.random()));
     },
     snore() { rise("snore"); },
+    purr() { rise("purr"); },
     update(dt) {
       for (const f of [...flying]) {
         f.t += dt;
@@ -93,22 +111,31 @@ function createEffects(parent, head) {
         if (!f.from) {
           head.getWorldPosition(at);
           f.from = at.clone();
-          f.from.y += 0.42;
+          f.from.y += f.kind === "purr" ? -0.36 : 0.42;
+        }
+        if (f.kind === "purr") {
+          const u = f.t / PURR_SECONDS;
+          f.sprite.position.copy(f.from);
+          // Trembles instead of spreading out like sound.
+          f.sprite.position.y += Math.sin(f.t * 45) * 0.008;
+          f.sprite.scale.setScalar(1.15);
+          f.sprite.material.opacity = 0.7 * Math.sin(Math.PI * Math.min(1, u));
+          if (u >= 1) remove(f);
+          continue;
         }
         const heart = f.kind === "heart";
         const u = f.t / (heart ? HEART_SECONDS : SNORE_SECONDS);
         if (u >= 1) {
-          parent.remove(f.sprite);
-          f.sprite.material.dispose();
-          flying.splice(flying.indexOf(f), 1);
+          remove(f);
           continue;
         }
-        const sway = heart ? f.side * (0.12 + u * 0.3) + Math.sin(f.drift + f.t * 3) * 0.06 : 0.1 + u * 0.4 + Math.sin(f.t * 2.4) * 0.06;
+        const sway = heart ? f.side * (0.14 + u * 0.16) + Math.sin(f.drift + f.t * 1.8) * 0.04 : 0.1 + u * 0.4 + Math.sin(f.t * 2.4) * 0.06;
         // Along the screen: x and -z together point to the right.
-        f.sprite.position.set(f.from.x + sway * 0.7, f.from.y + u * (heart ? 0.95 : 0.9), f.from.z - sway * 0.7);
-        const pop = heart ? Math.min(1, f.t * 6) * (1 + 0.25 * Math.exp(-f.t * 7) * Math.sin(f.t * 22)) : 0.45 + u * 0.7;
-        f.sprite.scale.setScalar((heart ? 0.34 : 0.3) * pop);
-        f.sprite.material.opacity = Math.min(1, u * 8) * Math.min(1, (1 - u) * 3);
+        f.sprite.position.set(f.from.x + sway * 0.7, f.from.y + u * (heart ? 0.6 : 0.9), f.from.z - sway * 0.7);
+        const pop = heart ? 0.6 + 0.4 * Math.min(1, f.t * 2.5) : 0.45 + u * 0.7;
+        f.sprite.scale.setScalar((heart ? HEART_SIZE : 0.3) * pop);
+        if (heart) f.sprite.material.rotation = f.side * -0.22;
+        f.sprite.material.opacity = Math.min(1, u * 8) * Math.min(1, (1 - u) * (heart ? 2 : 3)) * (heart ? 0.9 : 1);
       }
     },
     dispose() {
@@ -133,7 +160,8 @@ const SHADOW_SHAPES = [
 
 // viewer(): position of the camera. focusOf(id): moving part of an item, or null.
 // shapeOf(id): points on the surface of an item. touch, sag, vehicle and prey: see room-pet-mind.js.
-export function createPet({ kind, parent, group, material, lighting, viewer, focusOf, shapeOf, touch, sag, vehicle, prey, reducedMotion }) {
+// solid and changed: see room-pet-treats.js.
+export function createPet({ kind, parent, group, material, lighting, viewer, focusOf, shapeOf, touch, sag, vehicle, prey, solid, changed, reducedMotion }) {
   const furMaterial = lighting.createMaterial({ companion: true, fur: true });
   const species = SPECIES[kind];
   const rig = createPetRig(species.model, material, furMaterial);
@@ -141,9 +169,10 @@ export function createPet({ kind, parent, group, material, lighting, viewer, foc
   const body = createPetBody(rig, species);
   const paws = FEET.map((foot) => rig.bones[`${foot}3`]);
   const ball = species.playsBall ? createBall(group, material, rig.bones.head) : null;
+  const treats = createTreats({ kind, group, material, dishMaterial: lighting.createMaterial(), head: rig.bones.head, mouth: species.mouth, solid, changed });
   const effects = createEffects(parent, rig.bones.head);
   const mind = createPetMind({
-    species, ball, body, effects, viewer, touch, sag, vehicle, prey, head: rig.bones.head,
+    species, ball, treats, body, effects, viewer, touch, sag, vehicle, prey, head: rig.bones.head,
     focus(id, target) {
       const part = focusOf(id);
       if (part) part.getWorldPosition(target);
@@ -175,6 +204,7 @@ export function createPet({ kind, parent, group, material, lighting, viewer, foc
   function step(dt) {
     body.update(dt);
     ball?.update(dt, body.moving && !body.airborne ? { pos: body.pos, paws } : null);
+    treats.update(dt);
     effects.update(dt);
     castShadow();
   }
@@ -252,6 +282,11 @@ export function createPet({ kind, parent, group, material, lighting, viewer, foc
       rig.coat.geometry.instanceCount = count;
     },
     notice(id) { mind.notice(id); },
+    // Whether it could have a treat now, and has none yet.
+    get hungry() { return state === "living" && !reducedMotion && !mind.treated; },
+    give(id) {
+      if (this.hungry) mind.give(id);
+    },
     invite: (id) => state === "living" && mind.invite(id),
     update(time) {
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last));
@@ -265,6 +300,7 @@ export function createPet({ kind, parent, group, material, lighting, viewer, foc
       for (const s of spheres) s.w = 0;
       effects.dispose();
       ball?.dispose();
+      treats.dispose();
       rig.dispose();
       furMaterial.dispose();
     },

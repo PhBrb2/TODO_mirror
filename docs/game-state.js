@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, COMPANIONS, CUSTOM_REPEAT_DEFAULT_MS, GROWTH, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY } from "./game-constants.js";
+import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, COMPANIONS, COMPANION_ITEM_ID, CUSTOM_REPEAT_DEFAULT_MS, GROWTH, LOOKS, LOOK_SOFT_ITEMS, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY } from "./game-constants.js";
 import { sanitizeSpot } from "./room-layout.js";
 import { migratePace } from "./game-pace.js";
 import { normalizeRule } from "./game-rules.js";
@@ -46,6 +46,7 @@ function defaultState() {
     placedItems: STARTER_ITEMS.map((id) => normalizePlaced(id, null)),
     roomSeed: 0, // another number gives another arrangement
     plants: {}, // itemId -> { at, tasks }: when it was bought, and after how many tasks
+    looks: {}, // itemId -> { used, owned }: ids of LOOKS; used is null for the original look
     achievements: { unlocked: [], stats: defaultAchievementStats() },
     dayStartHour: 0,
     uiSheetHeightVh: 0,
@@ -60,6 +61,7 @@ function defaultState() {
     backupReminderSnoozedAt: 0,
     completionLog: [],
     lastWeekReviewKey: null,
+    assistantActions: [], // what an AI assistant did last and can undo, see game-assistant.js
   };
 }
 
@@ -128,6 +130,7 @@ const TASK_FIELD_MIGRATORS = {
     return raw.list === "backlog" ? 2 : raw.list === "fun" ? 3 : 5;
   },
   fun: (raw) => raw.fun === true || raw.list === "fun",
+  funPaid: (raw) => (typeof raw.funPaid === "number" ? raw.funPaid : raw.fun === true || raw.list === "fun" ? 0 : null),
   difficulty: (raw) => (raw.difficulty in COIN_REWARD ? raw.difficulty : "easy"),
   repeat: (raw) => (REPEAT_VALUES.includes(raw.repeat) ? raw.repeat : "none"),
   done: (raw) => raw.done === true,
@@ -210,6 +213,22 @@ function migratePlants(raw, ownedIds, tasksDone) {
     plants[id] = { at: num(saved.at, Date.now()), tasks: num(saved.tasks, tasksDone) };
   }
   return plants;
+}
+
+// Whether a look can be bought for an item. The companion has its own looks.
+function lookFits(itemId, look) {
+  if (itemId === COMPANION_ITEM_ID) return false;
+  return LOOK_SOFT_ITEMS.includes(itemId) ? !look.hard : !look.soft;
+}
+
+function migrateLooks(raw, ownedIds) {
+  const looks = {};
+  for (const id of ownedIds) {
+    const saved = isRecord(raw) && isRecord(raw[id]) ? raw[id] : {};
+    const owned = LOOKS.filter((look) => lookFits(id, look) && Array.isArray(saved.owned) && saved.owned.includes(look.id)).map((look) => look.id);
+    if (owned.length) looks[id] = { used: owned.includes(saved.used) ? saved.used : null, owned };
+  }
+  return looks;
 }
 
 function migrateAchievements(raw) {
@@ -315,6 +334,7 @@ function migrateState(raw) {
     ownedItems: ownedIds,
     placedItems: migratePlacedItems(raw.placedItems, ownedIds),
     plants: migratePlants(raw.plants, ownedIds, achievements.stats.totalCompleted),
+    looks: migrateLooks(raw.looks, ownedIds),
     achievements,
     dayStartHour,
     uiSheetHeightVh: Math.min(95, Math.max(0, num(raw.uiSheetHeightVh, 0))),
@@ -330,6 +350,7 @@ function migrateState(raw) {
     backupReminderSnoozedAt: num(raw.backupReminderSnoozedAt, 0),
     completionLog,
     lastWeekReviewKey: str(raw.lastWeekReviewKey, null),
+    assistantActions: Array.isArray(raw.assistantActions) ? raw.assistantActions.filter(isRecord) : [],
   };
 }
 
@@ -422,4 +443,4 @@ function itemIsOwned(id) {
   return state.ownedItems.includes(id);
 }
 
-export { clampWeekdays, defaultAchievementStats, exportState, importState, defaultState, emitPromptDifficultyRating, emitRender, emitToast, isRecord, itemIsOwned, loadState, migrateAchievements, migratePlacedItems, migrateState, migrateTask, normalizeNotifyBefore, normalizePlaced, normalizeWeekdays, noteExport, num, ownedItemIds, resetState, saveState, state, str, totalStreakSum, ui };
+export { clampWeekdays, defaultAchievementStats, exportState, importState, defaultState, emitPromptDifficultyRating, emitRender, emitToast, isRecord, itemIsOwned, loadState, lookFits, migrateAchievements, migratePlacedItems, migrateState, migrateTask, normalizeNotifyBefore, normalizePlaced, normalizeWeekdays, noteExport, num, ownedItemIds, resetState, saveState, state, str, totalStreakSum, ui };

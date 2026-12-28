@@ -262,6 +262,21 @@ export function createPetBody(rig, { poses: POSES, paws: PAWS, walkSpeed: WALK_S
     }
   }
 
+  // Whirls around on the spot, a whole number of times.
+  function* spin(turns, rate = 6.5) {
+    const total = Math.abs(turns) * TAU;
+    const way = Math.sign(turns);
+    const from = heading;
+    for (let gone = 0, speed = 0; gone < total;) {
+      const dt = yield;
+      speed = Math.min(rate, speed + dt * 16, (total - gone) * 6 + 0.3);
+      gone = Math.min(total, gone + speed * dt);
+      heading = from + way * gone;
+      extra.bend += way * 0.35 * Math.min(1, speed / 3);
+      extra.lift += Math.abs(Math.sin(gone * 2)) * 0.03;
+    }
+  }
+
   // points: [{ x, z }], starting anywhere near the pet.
   // stop(): asked every frame whether it should not go on.
   function* walk(points, { speed: top = WALK_SPEED, look = true, posture = "stand", tail, stop = () => false } = {}) {
@@ -522,6 +537,7 @@ export function createPetBody(rig, { poses: POSES, paws: PAWS, walkSpeed: WALK_S
     carry,
     hold,
     turnTo,
+    spin,
     walk,
     jump,
     update,

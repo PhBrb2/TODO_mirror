@@ -15,8 +15,9 @@ export const envelope = (t, total, edge = 0.35) => clamp(Math.min(t, total - t) 
 // focus(id, target): where the moving part of an item is right now.
 // species: see room-cat.js. touch(id, what): the pet does something to an item. sag(id): how far its seat gives way.
 // vehicle(): the robot vacuum that it can ride, see room-vacuum.js, or null.
+// treats: see room-pet-treats.js.
 // prey(): the butterfly that comes over from the ivy, see room-ivy.js, or null. head: the bone.
-export function createPetMind({ species, body, effects, focus, viewer, touch, sag, vehicle, prey, head, ball }) {
+export function createPetMind({ species, body, effects, focus, viewer, touch, sag, vehicle, prey, head, ball, treats }) {
   let nav = null;
   let seat = null; // the furniture it is on, or null on the floor
   let current = null;
@@ -25,6 +26,8 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
   let pets = 0;
   let thrown = false; // somebody threw the ball
   let petted = 0;
+  let treat = null; // the one that somebody gave it, until it has eaten it
+  let called = false; // it has not noticed the treat yet
   let invited = null; // what somebody wants it to do
   let driven = null; // where the vehicle that it sits on was a moment ago
   let asleep = false;
@@ -419,7 +422,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
     if (asleep) {
       // Smiles without waking up.
       body.setPose("curl", { happy: 1, headUp: -0.23 });
-      effects.hearts(3);
+      effects.hearts(2);
       yield* body.hold(2.4);
       body.setPose("curl");
       for (let t = 0, puff = 1; t < 14;) {
@@ -443,7 +446,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
     const pose = lying ? "loaf" : "sit";
     body.lookAt(viewer());
     yield* body.hold(0.35);
-    effects.hearts(4);
+    effects.hearts(2);
     body.setPose(pose, { happy: 1, headRoll: 0.28, tailWave: 0.7 });
     for (let t = 0; t < 2.6;) {
       t += yield;
@@ -458,7 +461,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
     if (petted > 2 && !seat && Math.random() < 0.6) {
       petted = 0;
       yield* faceViewer(0.35);
-      effects.hearts(3);
+      effects.hearts(2);
       yield* rollOver();
     }
     yield* lookAround(1.5);
@@ -477,7 +480,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
     yield* sniff(thing);
     yield* faceViewer(0.8);
     body.setPose("sit", { happy: 1, tailWave: 0.6 });
-    effects.hearts(2);
+    effects.hearts(1);
     yield* body.hold(1.4);
     yield* sit(2);
   }
@@ -527,7 +530,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
     yield* body.turnTo(vehicle()?.place.heading ?? body.heading, 3);
     const relaxed = Math.random() < 0.3;
     body.setPose(relaxed ? "loaf" : "sit", relaxed ? { tailWave: 0.3 } : manners.sitting());
-    effects.hearts(2);
+    effects.hearts(1);
     while (seat?.rides && vehicle() && !vehicle().docked) yield* lookAround(1.5);
     yield* body.hold(0.6);
   }
@@ -552,8 +555,25 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
     driven = now;
   }
 
+  // Has its treat. If the room is changed meanwhile, it starts over.
+  function* enjoyTreat() {
+    if (asleep) {
+      // That smell! Up at once.
+      asleep = false;
+      body.setPose("loaf", { eyes: 1.1 });
+      yield* body.hold(0.6);
+    }
+    const afterwards = yield* manners.treats[treat]();
+    treat = null;
+    treats.clear();
+    yield* manners.affection();
+    if (afterwards) yield* afterwards();
+    yield* sit(between(1.5, 3));
+  }
+
   function think() {
     if (restless) return getAway();
+    if (treat) return enjoyTreat();
     if (seat?.rides && vehicle() && !vehicle().docked) return ride();
     if (news.length) {
       const id = news.shift();
@@ -568,7 +588,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
 
   // What the species can build its own behaviour from.
   const manners = species.manners({
-    body, effects, extra, extraPaws, pos, focus, viewer, touch, prey, head, ball,
+    body, effects, extra, extraPaws, pos, focus, viewer, touch, prey, head, ball, treats,
     get nav() { return nav; },
     get seat() { return seat; },
     towards, point, floor, walkTo, climbUp, faceViewer, lookAround, sit, loaf, yawn, sniff, slowBlink, rollOver, strollGoal, rugSpot, seen,
@@ -581,6 +601,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
       ball.drop(nav);
       ball.wanted = false;
     }
+    treats.clear();
     prey()?.leave();
     current = behaviour;
     current.next();
@@ -645,7 +666,7 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
         yield* body.jump(point(inside.x, floor(inside.x, inside.z), inside.z), floor);
         yield* faceViewer(0.3);
         body.setPose("sit", { happy: 1, tailWave: 0.7 });
-        effects.hearts(4);
+        effects.hearts(2);
         yield* body.hold(1.8);
         body.setPose("sit");
         yield* manners.speak();
@@ -659,11 +680,16 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
       start(sit(2));
     },
     pet() { pets++; },
-    throwBall() { thrown = true; },
+    throwBall() { thrown = !treat; },
+    get treated() { return treat !== null; },
+    give(id) {
+      treat = id;
+      called = true;
+    },
     // Somebody tapped an item that it may like. Returns whether it comes.
     invite(id) {
       const name = id === "vacuum" ? "ride" : manners.toys[id];
-      if (!name || !nav || asleep || restless || body.airborne || seat?.rides || last === name || !(id === "ivy" ? prey() : nav.seats.has(id))) return false;
+      if (!name || !nav || asleep || restless || treat || body.airborne || seat?.rides || last === name || !(id === "ivy" ? prey() : nav.seats.has(id))) return false;
       invited = name;
       return true;
     },
@@ -676,7 +702,18 @@ export function createPetMind({ species, body, effects, focus, viewer, touch, sa
 
     update(dt) {
       keepSeat();
-      if (pets && !body.airborne) {
+      if (pets && treat) {
+        // Nothing gets between a pet and its treat.
+        pets = 0;
+        effects.hearts(1);
+      }
+      if (called && !body.airborne && !restless) {
+        called = false;
+        thrown = false;
+        invited = null;
+        body.halt();
+        start(enjoyTreat());
+      } else if (pets && !body.airborne) {
         petted++;
         pets = 0;
         body.halt();

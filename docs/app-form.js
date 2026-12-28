@@ -543,6 +543,8 @@ function initForm() {
       AppUI.notifyField.setEnabled(false);
     }
     AppUI.els.taskInput.value = "";
+    // Off again, so that the next task does not cost coins unnoticed.
+    if (isNonTask) document.querySelector("#fun-field button").click();
     updateCreateFormMode();
     closeAddPanel();
   });

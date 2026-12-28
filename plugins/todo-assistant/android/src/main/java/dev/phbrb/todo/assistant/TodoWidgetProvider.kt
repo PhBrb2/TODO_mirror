@@ -186,6 +186,17 @@ class TodoWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
+        /** Recomputes the highlights from the mirrored state and shows them. */
+        suspend fun refresh(context: Context) {
+            val stateJson = context.mirrorDataStore.data.first()[MirrorKeys.STATE_JSON] ?: return
+            val widgetJson = WidgetRanker.computeWidgetJson(context, stateJson) ?: return
+            context.mirrorDataStore.updateData { prefs ->
+                prefs.toMutablePreferences().apply { this[MirrorKeys.WIDGET_JSON] = widgetJson }
+            }
+            cachedWidgetJson = widgetJson
+            updateAll(context)
+        }
+
         fun updateAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, TodoWidgetProvider::class.java))

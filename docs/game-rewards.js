@@ -1,7 +1,7 @@
-import { ACHIEVEMENTS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_OPEN_MS, CHEST_XP, COIN_REWARD, DAILY_GOALS, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MORNING_END_HOUR, NIGHT_START_HOUR, TIME_BONUS_COINS, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
+import { ACHIEVEMENTS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_OPEN_MS, CHEST_XP, COIN_REWARD, DAILY_GOALS, EFFORT, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MORNING_END_HOUR, NIGHT_START_HOUR, OVERDUE_RATE, TIME_BONUS_COINS, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
 import { addEffort, payOut, rewardRate } from "./game-pace.js";
 import { chestReady, isBoostActive, levelFromXp } from "./game-progression.js";
-import { randomMultiplier, repeatKey, streakBonus, streakHasFailed } from "./game-schedule.js";
+import { isOverdue, randomMultiplier, repeatKey, streakBonus, streakHasFailed } from "./game-schedule.js";
 import { defaultState, emitRender, saveState, emitToast, state } from "./game-state.js";
 import { ICONS } from "./game-icons.js";
 
@@ -35,12 +35,17 @@ function announceLevelUp() {
   emitToast(`${ICONS.party} Level up! You are now level ${levelFromXp(state.xp)}`);
 }
 
-function awardSubtask(subtask) {
+// What the rewards of this task, and of its subtasks, are multiplied with.
+function taskRewardRate(task) {
+  return rewardRate() * (isOverdue(task) ? OVERDUE_RATE : 1);
+}
+
+function awardSubtask(subtask, parent) {
   const base = baseReward(subtask.difficulty);
-  const rate = rewardRate();
+  const rate = taskRewardRate(parent);
   const { coins, xp } = payOut(base.coins * rate, base.xp * rate);
   const leveledUp = grantXpAndCoins(coins, 0, xp);
-  subtask.reward = { coins, gems: 0, xp, ...addEffort(base.xp) };
+  subtask.reward = { coins, gems: 0, xp, ...addEffort(EFFORT[subtask.difficulty]) };
   if (leveledUp) {
     announceLevelUp();
   } else if (coins > 0) {
@@ -57,14 +62,14 @@ function forgetReward(item) {
 // items. Tasks, streaks, goals and achievements stay. Returns a function that
 // undoes it and keeps what was earned or bought in the meantime.
 function resetRewards() {
-  const { coins, gems, xp, chests, boostUntil, boostCooldownUntil, streakFreezes, ownedItems, placedItems, plants, roomSeed } = state;
+  const { coins, gems, xp, chests, boostUntil, boostCooldownUntil, streakFreezes, ownedItems, placedItems, plants, looks, roomSeed } = state;
   const tasks = [...state.tasks, ...state.bin.map((entry) => entry.task)];
   const items = tasks.flatMap((task) => [task, ...task.subtasks]);
   const rewards = items.map((item) => ({ item, before: item.reward }));
   items.forEach(forgetReward);
   for (const entry of rewards) entry.after = entry.item.reward;
   const fresh = defaultState();
-  for (const key of ["coins", "gems", "xp", "chests", "boostUntil", "boostCooldownUntil", "streakFreezes", "ownedItems", "placedItems", "plants", "roomSeed", "rewardCarry"]) {
+  for (const key of ["coins", "gems", "xp", "chests", "boostUntil", "boostCooldownUntil", "streakFreezes", "ownedItems", "placedItems", "plants", "looks", "roomSeed", "rewardCarry"]) {
     state[key] = fresh[key];
   }
   saveState();
@@ -85,6 +90,10 @@ function resetRewards() {
     state.placedItems = [...placedItems, ...state.placedItems.filter((p) => bought.includes(p.itemId))];
     state.ownedItems = [...ownedItems, ...bought];
     state.plants = { ...state.plants, ...plants };
+    for (const [id, { used, owned }] of Object.entries(looks)) {
+      const since = state.looks[id];
+      state.looks[id] = { used: since?.used ?? used, owned: [...new Set([...owned, ...(since?.owned ?? [])])] };
+    }
     state.roomSeed = roomSeed;
     saveState();
     emitRender();
@@ -127,7 +136,7 @@ function applyTimeBonus(task, reward) {
 
 function computeReward(task) {
   const streakMult = task.streak > 0 ? streakBonus(task.streak) : 1;
-  const rate = rewardRate();
+  const rate = taskRewardRate(task);
   const reward = baseReward(task.difficulty, streakMult);
   reward.gems = 0;
   if (GEM_CHANCE[task.difficulty] !== undefined && Math.random() < GEM_CHANCE[task.difficulty] * rate) {
@@ -138,7 +147,7 @@ function computeReward(task) {
     if (Math.random() < rate) reward.gems += BONUS_TASK_GEMS;
   }
   reward.timeBonus = Math.round(applyTimeBonus(task, reward) * rate);
-  const effort = addEffort(reward.xp);
+  const effort = addEffort(EFFORT[task.difficulty] || 0);
   return { ...reward, ...payOut(reward.coins * rate, reward.xp * rate), ...effort };
 }
 
@@ -200,6 +209,7 @@ function buildRewardMessage(task, reward, firstBonus) {
   if (reward.mult > 1.05) msg += ` (x${reward.mult.toFixed(2)})`;
   if (task.streak > 1) msg += ` ${ICONS.fire} ${task.streak}`;
   if (reward.timeBonus > 0) msg += ` ${ICONS.timeLimit} +${reward.timeBonus} on time`;
+  if (isOverdue(task, task.completedAt)) msg += ` ${ICONS.alarm} overdue -${Math.round((1 - OVERDUE_RATE) * 100)}%`;
   if (firstBonus && firstBonus.streak >= 3) {
     msg += ` ${ICONS.sunrise} first task x${state.firstTaskStreak}`;
   }

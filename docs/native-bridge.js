@@ -1,4 +1,4 @@
-import { REMINDER_HOUR } from "./game-constants.js";
+import { REMINDER_HOUR, STORAGE_KEY } from "./game-constants.js";
 import { ICONS } from "./game-icons.js";
 
 const REMINDER_NOTIFICATION_ID = 1;
@@ -13,6 +13,17 @@ function isNative() {
     return Boolean(cap && cap.isNativePlatform && cap.isNativePlatform());
   } catch {
     return false;
+  }
+}
+
+// Tasks that an AI assistant changed while the app was closed (see
+// AssistantRunner.kt). Must run before the state is loaded.
+function adoptAssistantState() {
+  try {
+    const stateJson = window.TodoAssistantNative?.takeOver();
+    if (stateJson) localStorage.setItem(STORAGE_KEY, stateJson);
+  } catch (e) {
+    console.error("[assistant] taking over the state failed:", e);
   }
 }
 
@@ -149,4 +160,4 @@ async function exportBackupFile(json, filename) {
   }
 }
 
-export { ensureNotificationPermission, exportBackupFile, notificationPermissionStatus, openNotificationSettings, hapticImpact, hapticNotification, isNative, syncDailyReminder };
+export { adoptAssistantState, ensureNotificationPermission, exportBackupFile, notificationPermissionStatus, openNotificationSettings, hapticImpact, hapticNotification, isNative, syncDailyReminder };
