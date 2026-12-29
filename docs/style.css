@@ -235,6 +235,19 @@ body.actions-hidden .subtask-add { display: none; }
   font-weight: 700;
 }
 
+.first-task-hint { display: flex; justify-content: center; margin-bottom: 8px; }
+.first-task-pill {
+  padding: 4px 12px;
+  border: 1px solid #f7c04a;
+  border-radius: 999px;
+  background: #fff6dc;
+  color: #7a5200;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.first-task-pill.flying { position: fixed; z-index: 76; pointer-events: none; }
+
 #task-list {
   list-style: none;
   margin: 0 -4px 10px;
@@ -269,12 +282,6 @@ body.actions-hidden .subtask-add { display: none; }
    keep the UA margin, otherwise subtask rows shrink and intersect */
 .task > input[type="checkbox"] {
   margin: 0;
-}
-
-.task.bonus > input[type="checkbox"],
-.task.bonus > .task-check-wrap > input[type="checkbox"] {
-  outline: 2px solid #f2a900;
-  outline-offset: 2px;
 }
 
 .task-body { flex: 1; min-width: 0; }
@@ -325,6 +332,7 @@ body.actions-hidden .subtask-add { display: none; }
 
 .badge.repeat    { background: #ece8ff; color: var(--accent); margin-left: 4px; }
 .badge.streak   { background: #fff0e0; color: #e17055; margin-left: 4px; }
+.badge.streak-repair { background: none; border: 1px dashed #e17055; color: #c2553a; margin-left: 4px; padding: 1px 7px; font-family: inherit; cursor: pointer; }
 .badge.bonus    { background: #fffbe0; color: #b8860b; margin-left: 4px; }
 .badge.deadline { background: #e0f2f1; color: #00897b; margin-left: 4px; }
 .badge.deadline[data-bell]::before { content: attr(data-bell); }
@@ -901,6 +909,7 @@ body.actions-hidden .subtask-add { display: none; }
 .confirm-cancel { background: #ece8ff; color: var(--accent); }
 .confirm-btn { background: #ece8ff; color: var(--accent); }
 .confirm-ok { background: #c0392b; color: #fff; }
+.confirm-repair { background: var(--accent); color: #fff; }
 
 .empty-hint {
   text-align: center;
@@ -1404,6 +1413,8 @@ body:has(#task-list.editing) #add-task-btn { display: none; }
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+.task-info-heading { margin: 0 0 6px; font-size: 0.95rem; color: var(--accent); }
+.task-info-heading:not(:first-of-type) { margin-top: 18px; }
 .highlight-score-steps { display: flex; flex-direction: column; gap: 6px; }
 .highlight-score-step {
   display: flex;

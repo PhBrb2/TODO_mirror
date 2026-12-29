@@ -61,24 +61,24 @@ function rolloverCheckpoints() {
   if (changed) saveState();
 }
 
-function applyFirstTaskBonus() {
-  const now = Date.now();
-  const today = dayKey(now);
-  if (state.lastFirstTaskDayKey === today) return null;
-
+// What the next task pays on top if it is the first one today, otherwise null.
+function nextFirstTaskBonus(now = Date.now()) {
+  if (state.lastFirstTaskDayKey === dayKey(now)) return null;
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  state.firstTaskStreak =
-    state.lastFirstTaskDayKey === dayKey(yesterday.getTime())
-      ? state.firstTaskStreak + 1
-      : 1;
-  state.lastFirstTaskDayKey = today;
-
-  const tier = firstTaskTier(state.firstTaskStreak);
-  const coins = Math.round(FIRST_TASK_COINS_MULT[tier] * 10);
-  const gems =
-    Math.random() < FIRST_TASK_GEM_CHANCE[tier] ? GEM_BONUS_AMOUNT : 0;
-  return { coins, gems, streak: state.firstTaskStreak };
+  const streak = state.lastFirstTaskDayKey === dayKey(yesterday.getTime()) ? state.firstTaskStreak + 1 : 1;
+  const tier = firstTaskTier(streak);
+  return { streak, coins: Math.round(FIRST_TASK_COINS_MULT[tier] * 10), gemChance: FIRST_TASK_GEM_CHANCE[tier] };
 }
 
-export { applyFirstTaskBonus, chestReady, firstTaskTier, isBoostActive, levelFromXp, levelStartXp, maybeStartBoost, rolloverCheckpoints, xpForLevel };
+function applyFirstTaskBonus() {
+  const now = Date.now();
+  const bonus = nextFirstTaskBonus(now);
+  if (!bonus) return null;
+  state.firstTaskStreak = bonus.streak;
+  state.lastFirstTaskDayKey = dayKey(now);
+  const gems = Math.random() < bonus.gemChance ? GEM_BONUS_AMOUNT : 0;
+  return { coins: bonus.coins, gems, streak: bonus.streak };
+}
+
+export { applyFirstTaskBonus, chestReady, firstTaskTier, isBoostActive, levelFromXp, levelStartXp, maybeStartBoost, nextFirstTaskBonus, rolloverCheckpoints, xpForLevel };

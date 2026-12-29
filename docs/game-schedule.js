@@ -1,4 +1,4 @@
-import { BONUS_TASK_RATE, CUSTOM_REPEAT_DEFAULT_MS, MULTIPLIER_MAX, MULTIPLIER_MIN, STREAK_BONUS_MAX, STREAK_BONUS_PER_DAY, STREAK_BONUS_START_DAY } from "./game-constants.js";
+import { BONUS_TASK_RATE, CUSTOM_REPEAT_DEFAULT_MS, MULTIPLIER_MAX, MULTIPLIER_MIN, STREAK_BONUS_MAX, STREAK_BONUS_PER_DAY, STREAK_BONUS_START_DAY, STREAK_REPAIR_MIN, STREAK_REPAIR_MS } from "./game-constants.js";
 import { emitRender, saveState, emitToast, state } from "./game-state.js";
 import { nextRuleOccurrence, timeOfDayToMs } from "./game-rules.js";
 import { ICONS } from "./game-icons.js";
@@ -254,6 +254,15 @@ function streakHasFailed(task, now) {
   return true;
 }
 
+// Start of the calendar period `offset` periods after the one of ts (not for custom repeats).
+function periodStart(task, ts, offset) {
+  const d = shiftedDate(ts);
+  const [y, m, day, h] = [d.getFullYear(), d.getMonth(), d.getDate(), state.dayStartHour ?? 0];
+  if (task.repeat === "monthly") return new Date(y, m + offset, 1, h).getTime();
+  if (task.repeat === "weekly") return new Date(y, m, day - ((d.getDay() + 6) % 7) + 7 * offset, h).getTime();
+  return new Date(y, m, day + offset, h).getTime();
+}
+
 // When the streak is lost if the task is not completed again before that, or
 // null without a streak. Ignores that a streak freeze may save it.
 function streakEndsAt(task, now = Date.now()) {
@@ -261,16 +270,41 @@ function streakEndsAt(task, now = Date.now()) {
   const from = Math.max(now, state.iceAgeUntil);
   if (task.repeat === "custom") return Math.max(from, customStreakEnd(task));
   if (streakHasFailed(task, from)) return from;
-  const d = shiftedDate(from);
-  const [y, m, day, h] = [d.getFullYear(), d.getMonth(), d.getDate(), state.dayStartHour ?? 0];
-  const monday = day - ((d.getDay() + 6) % 7);
   for (let i = 1; i <= 4; i++) {
-    const start = task.repeat === "monthly" ? new Date(y, m + i, 1, h)
-      : task.repeat === "weekly" ? new Date(y, m, monday + 7 * i, h)
-      : new Date(y, m, day + i, h);
-    if (streakHasFailed(task, start.getTime())) return start.getTime();
+    const start = periodStart(task, from, i);
+    if (streakHasFailed(task, start)) return start;
   }
   return null;
+}
+
+// When a streak that has failed by now was lost. The app may have been closed
+// since. Looks back only as far as a repair is possible.
+function streakLostAt(task, now) {
+  if (task.repeat === "custom") return Math.max(customStreakEnd(task), state.iceAgeUntil);
+  let lostAt = now;
+  for (let i = 0; lostAt > now - STREAK_REPAIR_MS; i--) {
+    const start = periodStart(task, now, i);
+    if (!streakHasFailed(task, start)) return state.iceAgeUntil > start ? state.iceAgeUntil : lostAt;
+    lostAt = start;
+  }
+  return lostAt;
+}
+
+// The broken streak that can be bought back now, or null.
+function repairableStreak(task, now = Date.now()) {
+  return task.brokenStreak && now < task.brokenStreak.until ? task.brokenStreak : null;
+}
+
+// Ends a streak that has failed and keeps it for a repair (repairStreak in game-shop.js).
+function breakStreak(task, now) {
+  const until = streakLostAt(task, now) + STREAK_REPAIR_MS;
+  // A short new streak must not replace a longer one that still waits for its repair.
+  const waiting = repairableStreak(task, now);
+  if (task.streak >= STREAK_REPAIR_MIN && until > now && !(waiting && waiting.streak > task.streak)) {
+    task.brokenStreak = { streak: task.streak, dayKeys: task.streakDayKeys, until };
+  }
+  task.streak = 0;
+  task.streakDayKeys = [];
 }
 
 function checkRecurringTasks() {
@@ -318,9 +352,12 @@ function checkRecurringTasks() {
         task.streakFreezeKey = streakFreezeKeyFor(task, now);
         emitToast(`${ICONS.flag} Streak freeze used ${ICONS.emDash} "${task.title}" keeps its ${ICONS.fire} ${task.streak} streak`);
       } else {
-        task.streak = 0;
-        task.streakDayKeys = [];
+        breakStreak(task, now);
       }
+      changed = true;
+    }
+    if (task.brokenStreak && !repairableStreak(task, now)) {
+      task.brokenStreak = null;
       changed = true;
     }
   }
@@ -332,4 +369,4 @@ function isoWeekKey(ts) {
   return `${isoWeekYear(d)}-${isoWeek(d)}`;
 }
 
-export { checkRecurringTasks, dayKey, daysInMonth, enabledAtMs, ignoreWindow, isIgnored, isOverdue, isoWeek, isoWeekKey, nextDeadlineFor, nextOccurrence, nextTimeOfDay, nthWeekdayOfMonth, prevRepeatKey, randomMultiplier, repeatKey, streakBonus, streakEndsAt, streakHasFailed, timeOfDayMs };
+export { breakStreak, checkRecurringTasks, dayKey, daysInMonth, enabledAtMs, ignoreWindow, isIgnored, isOverdue, isoWeek, isoWeekKey, nextDeadlineFor, nextOccurrence, nextTimeOfDay, nthWeekdayOfMonth, prevRepeatKey, randomMultiplier, repairableStreak, repeatKey, streakBonus, streakEndsAt, streakFreezeKeyFor, streakHasFailed, timeOfDayMs };

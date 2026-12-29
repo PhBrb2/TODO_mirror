@@ -153,6 +153,7 @@ function addTask(title, difficulty, repeat, deadlineInput, importance = 3, fun =
     notifyBeforeMs: null,
     pinned: false,
     streakFreezeKey: null,
+    brokenStreak: null,
     timeLimit: isNonTask ? 0 : normalizeTimeLimit(timeLimit),
     startedAt: 0,
     ratedDifficulty: null,
@@ -708,7 +709,6 @@ function uncompleteOneTask(task) {
     task.streak = Math.max(0, task.streak - 1);
   }
   task.completedAt = null;
-  task.streakFreezeKey = null;
 
   state.dailyCompleted = Math.max(0, state.dailyCompleted - 1);
   state.weeklyCompleted = Math.max(0, state.weeklyCompleted - 1);
@@ -930,6 +930,7 @@ const EDIT_UPDATERS = {
   },
   repeat(task, v) {
     if (!REPEAT_VALUES.includes(v)) return;
+    if (v !== task.repeat) task.brokenStreak = null;
     task.repeat = v;
     if (v === "none" || v === "manual") {
       task.streak = 0;

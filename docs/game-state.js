@@ -163,6 +163,15 @@ const TASK_FIELD_MIGRATORS = {
   chainedAfter: (raw) => num(raw.chainedAfter, 0),
   groupId: (raw) => (typeof raw.groupId === "number" ? raw.groupId : null),
   pinned: (raw) => raw.pinned === true,
+  // the streak that can still be repaired, see breakStreak in game-schedule.js
+  brokenStreak: (raw) =>
+    isRecord(raw.brokenStreak) && num(raw.brokenStreak.streak, 0) > 0 && Array.isArray(raw.brokenStreak.dayKeys)
+      ? {
+          streak: raw.brokenStreak.streak,
+          dayKeys: raw.brokenStreak.dayKeys.filter((k) => typeof k === "string"),
+          until: num(raw.brokenStreak.until, 0),
+        }
+      : null,
   streakFreezeKey: (raw) => (typeof raw.streakFreezeKey === "string" ? raw.streakFreezeKey : null),
   timeLimit: (raw) => num(raw.timeLimit, 0),
   startedAt: (raw) => num(raw.startedAt, 0),

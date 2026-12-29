@@ -144,8 +144,9 @@ function streakFreezeNode(ctx) {
 function formatIceAgeRemaining(ms) {
   const hours = Math.ceil(ms / 3600000);
   if (hours < 1) return "<1h left";
-  if (hours < 48) return `${hours}h left`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h left`;
+  if (hours <= 24) return `${hours}h left`;
+  const rest = hours % 24;
+  return `${Math.floor(hours / 24)}d${rest ? ` ${rest}h` : ""} left`;
 }
 
 function iceAgeNode(ctx) {
@@ -188,7 +189,7 @@ function iceAgeNode(ctx) {
     return card;
   }
   const duration = buildSelect(
-    Game.ICE_AGE_OPTIONS.map((opt, i) => [String(i), `${opt.hours}h ${ICONS.emDash} ${opt.gems} ${ICONS.gem}`]),
+    Game.ICE_AGE_OPTIONS.map((opt, i) => [String(i), `${Game.iceAgeDuration(opt.hours)} ${ICONS.emDash} ${opt.gems} ${ICONS.gem}`]),
     "0"
   );
   duration.className = "ice-age-duration";

@@ -1,6 +1,7 @@
-import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, COMPANIONS, COMPANION_ITEM_ID, GROWTH, ICE_AGE_OPTIONS, LOOKS, LOOK_FREE_ITEM_PRICE, LOOK_PRICES, SEEDLING, SHOP_ITEMS, STREAK_FREEZE_GEM_COST, TREATS } from "./game-constants.js";
+import { CHEST_ITEM_ID, CHEST_PURCHASE_OPEN_MS, COMPANIONS, COMPANION_ITEM_ID, GROWTH, ICE_AGE_OPTIONS, LOOKS, LOOK_FREE_ITEM_PRICE, LOOK_PRICES, SEEDLING, SHOP_ITEMS, STREAK_FREEZE_GEM_COST, STREAK_REPAIR_COST, TREATS } from "./game-constants.js";
 import { levelFromXp } from "./game-progression.js";
 import { announceAchievements, earnChest, trackAchievement } from "./game-rewards.js";
+import { repairableStreak, streakFreezeKeyFor } from "./game-schedule.js";
 import { emitRender, emitToast, itemIsOwned, lookFits, normalizePlaced, saveState, state } from "./game-state.js";
 import { ICONS } from "./game-icons.js";
 
@@ -18,6 +19,36 @@ function buyStreakFreeze() {
   return { ok: true };
 }
 
+function streakRepairPrice(streak) {
+  const { base, perStreak, max } = STREAK_REPAIR_COST;
+  return Math.min(max, base + perStreak * streak);
+}
+
+// Buys back a broken streak. What was completed since then counts on top.
+function repairStreak(task, now = Date.now()) {
+  const broken = repairableStreak(task, now);
+  if (!broken) return { ok: false, reason: "too late" };
+  const price = streakRepairPrice(broken.streak);
+  if (state.coins < price) return { ok: false, reason: "coins" };
+  state.coins -= price;
+  state.achievements.stats.coinsSpent += price;
+  task.streak += broken.streak;
+  task.streakDayKeys = [...broken.dayKeys, ...task.streakDayKeys];
+  // Protects the missed period like a freeze, or the streak would break again at once.
+  task.streakFreezeKey = streakFreezeKeyFor(task, now);
+  task.brokenStreak = null;
+  announceAchievements(trackAchievement({ bestStreak: task.streak }));
+  emitToast(`${ICONS.fire} Streak repaired ${ICONS.emDash} "${task.title}" is back at ${task.streak}`);
+  saveState();
+  emitRender();
+  return { ok: true };
+}
+
+// Days for more than 24 hours; the options are whole days then.
+function iceAgeDuration(hours) {
+  return hours > 24 ? `${hours / 24} days` : `${hours}h`;
+}
+
 function buyIceAge(optionIndex) {
   const option = ICE_AGE_OPTIONS[optionIndex];
   if (!option) return { ok: false, reason: "unknown" };
@@ -25,7 +56,7 @@ function buyIceAge(optionIndex) {
   if (state.gems < option.gems) return { ok: false, reason: "gems" };
   state.gems -= option.gems;
   state.iceAgeUntil = Date.now() + option.hours * 3600000;
-  emitToast(`${ICONS.snowflake} Ice age started ${ICONS.emDash} all streaks protected for ${option.hours}h`);
+  emitToast(`${ICONS.snowflake} Ice age started ${ICONS.emDash} all streaks protected for ${iceAgeDuration(option.hours)}`);
   saveState();
   emitRender();
   return { ok: true };
@@ -180,4 +211,4 @@ function moveRoomItem(itemId, layout, size) {
   return { ok: true };
 }
 
-export { buyIceAge, buyLook, buyStreakFreeze, buyTreat, currentLook, defaultPlaceItem, itemIsUnlockable, itemPlacement, keepAutoSpots, lookIsOwned, lookPrice, looksFor, moveRoomItem, plantGrowth, purchaseItem, rearrangeRoom, setCompanion, shopItemById, treatFor, wearLook };
+export { buyIceAge, buyLook, buyStreakFreeze, buyTreat, currentLook, defaultPlaceItem, iceAgeDuration, itemIsUnlockable, itemPlacement, keepAutoSpots, lookIsOwned, lookPrice, looksFor, moveRoomItem, plantGrowth, purchaseItem, rearrangeRoom, repairStreak, setCompanion, shopItemById, streakRepairPrice, treatFor, wearLook };

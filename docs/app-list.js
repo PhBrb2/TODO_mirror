@@ -2,11 +2,12 @@ import * as Game from "./game.js";
 import { subtaskDraggable, taskDraggable } from "./app-drag.js";
 import { celebrateGoal } from "./goal-celebration.js";
 import { activateEdit, buildEditControlsRow, buildTitleInput, clearEditing, editingSubtaskOf, openEditRow, openSubtaskEdit } from "./app-edit.js";
-import { openHighlightScoreDetails } from "./app-info.js";
+import { openTaskInfo } from "./app-info.js";
 import { AppUI } from "./app-state.js";
 import { renderBalances, showUndo, vibrateForReward } from "./app-ui.js";
 import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
+import { renderFirstTaskHint } from "./app-first-task.js";
 
 const E = AppUI.edit;
 
@@ -103,6 +104,37 @@ function taskTitleNode(task, editingThisTask, chainInfo = null) {
   return { node: title, input };
 }
 
+async function offerStreakRepair(task) {
+  const broken = Game.repairableStreak(task);
+  if (!broken) return;
+  const price = Game.streakRepairPrice(broken.streak);
+  if (Game.state.coins < price) {
+    Game.emitToast(`Repairing this streak costs ${price} ${ICONS.coin} ${ICONS.emDash} you have ${Game.state.coins}`);
+    return;
+  }
+  // The last minute rather than midnight, which could be read as either day.
+  const until = new Date(broken.until - 60000).toLocaleString([], { weekday: "long", hour: "2-digit", minute: "2-digit" });
+  const ok = await ConfirmDialog.choices(
+    `Bring back the ${ICONS.fire} ${broken.streak} streak of "${task.title}" for ${price} ${ICONS.coin}? You have ${Game.state.coins} ${ICONS.coin}. Possible until ${until}.`,
+    [
+      { label: "Cancel", value: false, className: "confirm-cancel" },
+      { label: "Repair", value: true, className: "confirm-btn confirm-repair", focus: true },
+    ]
+  );
+  if (ok) Game.repairStreak(task);
+}
+
+function streakRepairBadge(task, broken) {
+  const badge = document.createElement("button");
+  badge.type = "button";
+  badge.className = "badge streak-repair";
+  badge.textContent = `${ICONS.fire} ${broken.streak} Repair`;
+  badge.title = "This streak broke. Bring it back for coins";
+  badge.setAttribute("aria-label", `Repair the streak of ${broken.streak} for ${task.title}`);
+  badge.addEventListener("click", () => offerStreakRepair(task));
+  return badge;
+}
+
 function taskMetaNode(task) {
   const meta = document.createElement("div");
   meta.className = "task-meta";
@@ -133,6 +165,8 @@ function taskMetaNode(task) {
       st.textContent = ICONS.fire + " " + task.streak;
       meta.appendChild(st);
     }
+    const broken = Game.repairableStreak(task);
+    if (broken) meta.appendChild(streakRepairBadge(task, broken));
   }
   if (task.deadline && !task.done && !Game.isIgnored(task)) {
     const dl = document.createElement("span");
@@ -352,9 +386,9 @@ function taskActionsNode(task) {
   info.type = "button";
   info.className = "task-edit task-highlight-info";
   info.textContent = ICONS.info;
-  info.title = "Explain Highlight score";
-  info.setAttribute("aria-label", `Explain Highlight score for ${task.title}`);
-  info.addEventListener("click", () => openHighlightScoreDetails(task, info));
+  info.title = "Reward and Highlight score";
+  info.setAttribute("aria-label", `Show reward and Highlight score of ${task.title}`);
+  info.addEventListener("click", () => openTaskInfo(task, info));
 
   const actions = document.createElement("div");
   const editingThis = E.taskId === task.id || editingSubtaskOf(task);
@@ -629,6 +663,7 @@ let render = function () {
   AppUI.els.emptyHint.textContent = AppUI.activeTab === "highlight"
     ? "Everything done! " + ICONS.party
     : "Nothing to do yet " + ICONS.emDash + " add a task! " + ICONS.party;
+  renderFirstTaskHint();
   renderBalances();
 
   renderProgress();
@@ -668,6 +703,31 @@ function spawnGoalSparkles() {
   }
 }
 
+// The checkbox of an open bonus task has gold sparks falling from its edge.
+function spawnBonusSparkles() {
+  if (document.hidden) return; // sparks only fade while the page is visible
+  const boxes = AppUI.els.listEl.querySelectorAll(
+    ".task.bonus:not(.done):not(.ignored) > input[type=checkbox], .task.bonus:not(.done):not(.ignored) > .task-check-wrap > input[type=checkbox]"
+  );
+  for (const box of boxes) {
+    const r = box.getBoundingClientRect();
+    if (r.width <= 0) continue;
+    // The sparks are drawn above everything, so skip boxes that are scrolled
+    // away or covered by a dialog.
+    if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== box) continue;
+    for (let i = 0; i < 3; i++) {
+      const along = Math.random();
+      const far = Math.random() < 0.5 ? 0 : 1;
+      const [fx, fy] = Math.random() < 0.5 ? [along, far] : [far, along];
+      Confetti.burstAt(
+        { x: r.left + fx * r.width - 1.5, y: r.top + fy * r.height - 1.5, width: 0, height: 0 },
+        1,
+        { colors: ["#f7b500", "#f0a010", "#f7c04a", "#ffd700"], sizePx: 3, vyMin: 15, vyMax: 25, vx: 7, spin: 240, gravity: 110, lifetimeMs: 700 }
+      );
+    }
+  }
+}
+
 function updateBoostBar() {
   const active = Game.isBoostActive();
   AppUI.els.boostBannerEl.classList.toggle("hidden", !active);
@@ -680,6 +740,7 @@ function updateBoostBar() {
 function updateLiveClocks() {
   const now = Date.now();
   updateBoostBar();
+  renderFirstTaskHint(); // a new day can start while the app is open
 
   for (const li of AppUI.els.listEl.querySelectorAll("li.task")) {
     const t = Game.state.tasks.find((x) => x.id === Number(li.dataset.id));
@@ -724,4 +785,4 @@ function updateLiveClocks() {
 
 }
 
-export { deleteGroupWithConfirm, deleteTaskWithConfirm, render, renderTabs, spawnBoostSparkle, spawnGoalSparkles, subtaskAddRow, subtaskCheckbox, subtaskListNode, subtaskRow, taskActionsNode, taskCheckbox, taskMetaNode, taskNode, taskTimeBadge, taskTitleNode, tasksForTab, updateLiveClocks  };
+export { deleteGroupWithConfirm, deleteTaskWithConfirm, render, renderTabs, spawnBonusSparkles, spawnBoostSparkle, spawnGoalSparkles, subtaskAddRow, subtaskCheckbox, subtaskListNode, subtaskRow, taskActionsNode, taskCheckbox, taskMetaNode, taskNode, taskTimeBadge, taskTitleNode, tasksForTab, updateLiveClocks  };

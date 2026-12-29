@@ -1,7 +1,7 @@
 import { ACHIEVEMENTS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_OPEN_MS, CHEST_XP, COIN_REWARD, DAILY_GOALS, EFFORT, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MORNING_END_HOUR, NIGHT_START_HOUR, OVERDUE_RATE, TIME_BONUS_COINS, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
 import { addEffort, payOut, rewardRate } from "./game-pace.js";
 import { chestReady, isBoostActive, levelFromXp } from "./game-progression.js";
-import { isOverdue, randomMultiplier, repeatKey, streakBonus, streakHasFailed } from "./game-schedule.js";
+import { breakStreak, isOverdue, randomMultiplier, repeatKey, streakBonus, streakHasFailed } from "./game-schedule.js";
 import { defaultState, emitRender, saveState, emitToast, state } from "./game-state.js";
 import { ICONS } from "./game-icons.js";
 
@@ -109,7 +109,8 @@ function updateStreak(task, completedAt) {
   const key = repeatKey(task, completedAt);
   if (task.streakDayKeys.includes(key)) return;
   // Not failed also covers periods missed under a streak freeze or an ice age.
-  task.streak = streakHasFailed(task, completedAt) ? 1 : task.streak + 1;
+  if (streakHasFailed(task, completedAt)) breakStreak(task, completedAt);
+  task.streak += 1;
   task.streakDayKeys.push(key);
 }
 

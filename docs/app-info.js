@@ -1,5 +1,6 @@
 import { AppUI } from "./app-state.js";
 import { ICONS } from "./game-icons.js";
+import { estimateReward } from "./game-estimate.js";
 import { rewardRate } from "./game-pace.js";
 import { highlightRatingBreakdown } from "./game-tasks.js";
 
@@ -8,7 +9,7 @@ const INFO_SECTIONS = [
     heading: ICONS.wave + " How to use",
     items: [
       "Tap the round + button to add a task (in a group's tab it goes into that group), then tap its checkbox to complete it " + ICONS.emDash + " confetti, coins and a short vibration reward you instantly.",
-      "Tap the " + ICONS.pencil + " button at the top of the panel to show edit/delete buttons on every task; tap " + ICONS.pencil + " on a task to change its title, importance, fun flag, difficulty, repeat, deadline, notification or time limit. Deleting can be undone for a few seconds, and deleted tasks stay in the bin in the settings for 30 days. Groups can be renamed or deleted on their tabs. In edit mode, " + ICONS.info + " next to the task pencil explains its Highlight score.",
+      "Tap the " + ICONS.pencil + " button at the top of the panel to show edit/delete buttons on every task; tap " + ICONS.pencil + " on a task to change its title, importance, fun flag, difficulty, repeat, deadline, notification or time limit. Deleting can be undone for a few seconds, and deleted tasks stay in the bin in the settings for 30 days. Groups can be renamed or deleted on their tabs. In edit mode, " + ICONS.info + " next to the task pencil shows roughly what it will pay and explains its Highlight score.",
       "Hold a task for about a second and drag it onto another task to chain them " + ICONS.brick + ". A chained task only unlocks after the one before it is done; tap the " + ICONS.link + " symbol to remove a link.",
       "Add subtasks below a task to break big tasks into small steps " + ICONS.emDash + " the task completes automatically when all subtasks are done.",
       "Tabs: Highlight shows the most relevant open tasks (importance counts double); Todo holds normal tasks, Fun the fun ones (each costs 10 coins to create, or whatever you have if it is less, and pays a small reward). Outside Highlight, pinned tasks come first, then tasks sort by importance (highest first): open, then ignored open, then completed repeating, then completed one-off tasks.",
@@ -23,8 +24,8 @@ const INFO_SECTIONS = [
       "Notify " + ICONS.bell + ": open the block in the task form and pick how many days/hours/minutes before the deadline you want a notification (Android app only). It is skipped if the task is done, deleted, ignored or has a new deadline by then; repeating tasks notify again for every new deadline.",
       "Time limit: the label is a toggle (off collapses the wheels and means no limit); set days/hours/minutes - the " + ICONS.play + " Start button on the task is always visible, finish within the limit for a bonus.",
       "Repeat: none, daily, weekly, monthly, custom interval, or a 5-minute test mode " + ICONS.emDash + " optionally at a fixed time of day ('due at 6pm') or an interval after completion.",
-      "Streaks " + ICONS.fire + " count consecutive on-time completions of repeating tasks. A streak freeze from the shop covers a missed one.",
-      "Daily/weekly goal bars pay coin bonuses; 1 task before a goal the bar turns golden and sparkles along its length (it stays golden through the goal celebration); " + ICONS.star + " marks bonus tasks with extra rewards; " + ICONS.bolt + " is a random 1-hour x1.5 boost after completions.",
+      "Streaks " + ICONS.fire + " count consecutive on-time completions of repeating tasks. A streak freeze from the shop covers a missed one. A streak of 3 or more that broke can be bought back for 3 days: tap Repair on the task. Longer streaks cost more, up to 500 coins.",
+      "Daily/weekly goal bars pay coin bonuses; 1 task before a goal the bar turns golden and sparkles along its length (it stays golden through the goal celebration); a sparkling checkbox marks bonus tasks with extra rewards; " + ICONS.bolt + " is a random 1-hour x1.5 boost after completions.",
       ICONS.chest + " Chests are earned with the first task of the day (buy the chest pedestal in the shop first) and open after a delay.",
       "Spend coins/gems in the shop on room items (sorted into categories, or show only what you can buy now); your room grows with your level. New items find a nice place by themselves; you can still move them, or let the settings rearrange the whole room.",
       ICONS.paw + " Tap your cat or dog to pet it and to give it a treat for a few coins. Each treat comes with a trick of its own. The shop has them too.",
@@ -93,7 +94,60 @@ function formatScorePoints(points) {
   return points > 0 ? `+${points}` : String(points);
 }
 
-function highlightScoreStepNode(step) {
+function rewardNumber(value) {
+  return String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
+}
+
+function rewardSummary({ coins, xp }) {
+  return `${rewardNumber(coins)} ${ICONS.coin} + ${rewardNumber(xp)} XP`;
+}
+
+function totalNode(label, value) {
+  const total = document.createElement("div");
+  total.className = "highlight-score-total";
+  const totalLabel = document.createElement("span");
+  totalLabel.textContent = label;
+  const totalValue = document.createElement("strong");
+  totalValue.textContent = value;
+  total.append(totalLabel, totalValue);
+  return total;
+}
+
+function sectionHeading(text) {
+  const heading = document.createElement("h3");
+  heading.className = "task-info-heading";
+  heading.textContent = text;
+  return heading;
+}
+
+function hintNode(text) {
+  const hint = document.createElement("p");
+  hint.className = "highlight-score-hint";
+  hint.textContent = text;
+  return hint;
+}
+
+function rewardNodes(task) {
+  // A completed task shows what it really paid, with its subtasks.
+  if (task.done) {
+    const paid = [task, ...task.subtasks].map((item) => item.reward).filter(Boolean);
+    const sum = (key) => paid.reduce((total, reward) => total + (reward[key] || 0), 0);
+    const gems = sum("gems");
+    return [sectionHeading("Reward"), totalNode("Paid", rewardSummary({ coins: sum("coins"), xp: sum("xp") }) + (gems ? ` + ${gems} ${ICONS.gem}` : ""))];
+  }
+  const estimate = estimateReward(task);
+  const steps = document.createElement("div");
+  steps.className = "highlight-score-steps";
+  for (const step of estimate.steps) {
+    const value = step.times === undefined ? `+${rewardNumber(step.plus)}` : `${ICONS.times}${Number(step.times.toFixed(2))}`;
+    steps.appendChild(infoStepNode(step, value, step.times < 1));
+  }
+  const nodes = [sectionHeading("Estimated reward"), steps, totalNode("If you complete it now", "≈ " + rewardSummary(estimate))];
+  if (estimate.gems > 0) nodes.push(hintNode(`Gems are random: ${rewardNumber(estimate.gems)} ${ICONS.gem} on average.`));
+  return nodes;
+}
+
+function infoStepNode(step, value, negative) {
   const row = document.createElement("div");
   row.className = "highlight-score-step";
   row.dataset.factor = step.id;
@@ -106,13 +160,13 @@ function highlightScoreStepNode(step) {
   detail.textContent = step.detail;
   main.append(label, detail);
   const points = document.createElement("span");
-  points.className = "highlight-score-step-points" + (step.points < 0 ? " negative" : "");
-  points.textContent = formatScorePoints(step.points);
+  points.className = "highlight-score-step-points" + (negative ? " negative" : "");
+  points.textContent = value;
   row.append(main, points);
   return row;
 }
 
-function buildHighlightScoreContent(task, now = Date.now()) {
+function buildTaskInfoContent(task, now = Date.now()) {
   const breakdown = highlightRatingBreakdown(task, now);
   const content = document.createElement("div");
   content.className = "highlight-score-content";
@@ -121,22 +175,19 @@ function buildHighlightScoreContent(task, now = Date.now()) {
   taskTitle.textContent = task.title;
   const steps = document.createElement("div");
   steps.className = "highlight-score-steps";
-  for (const step of breakdown.steps) steps.appendChild(highlightScoreStepNode(step));
-  const total = document.createElement("div");
-  total.className = "highlight-score-total";
-  const totalLabel = document.createElement("span");
-  totalLabel.textContent = "Total Highlight score";
-  const totalValue = document.createElement("strong");
-  totalValue.textContent = String(breakdown.score);
-  total.append(totalLabel, totalValue);
-  const hint = document.createElement("p");
-  hint.className = "highlight-score-hint";
-  hint.textContent = "Use the task " + ICONS.pencil + " to fine-tune importance, deadline, repeat, difficulty, or other factors.";
-  content.append(taskTitle, steps, total, hint);
+  for (const step of breakdown.steps) steps.appendChild(infoStepNode(step, formatScorePoints(step.points), step.points < 0));
+  content.append(
+    taskTitle,
+    ...rewardNodes(task),
+    sectionHeading("Highlight score"),
+    steps,
+    totalNode("Total Highlight score", String(breakdown.score)),
+    hintNode("Use the task " + ICONS.pencil + " to fine-tune importance, deadline, repeat, difficulty, or other factors."),
+  );
   return content;
 }
 
-function openHighlightScoreDetails(task, trigger) {
+function openTaskInfo(task, trigger) {
   const overlay = document.createElement("div");
   overlay.className = "shop-overlay highlight-score-overlay";
   const panel = document.createElement("div");
@@ -148,14 +199,14 @@ function openHighlightScoreDetails(task, trigger) {
   header.className = "shop-header";
   const heading = document.createElement("h2");
   heading.id = "highlight-score-title";
-  heading.textContent = ICONS.info + " Highlight score";
+  heading.textContent = ICONS.info + " Task info";
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "highlight-score-close";
-  closeBtn.setAttribute("aria-label", "Close Highlight score details");
+  closeBtn.setAttribute("aria-label", "Close task info");
   closeBtn.textContent = ICONS.x;
   header.append(heading, closeBtn);
-  panel.append(header, buildHighlightScoreContent(task));
+  panel.append(header, buildTaskInfoContent(task));
   overlay.appendChild(panel);
 
   const close = () => {
@@ -176,4 +227,4 @@ function openHighlightScoreDetails(task, trigger) {
   return overlay;
 }
 
-export { INFO_SECTIONS, buildHighlightScoreContent, buildInfoContent, formatScorePoints, highlightScoreStepNode, infoSectionNode, initInfoOverlay, openHighlightScoreDetails };
+export { INFO_SECTIONS, buildTaskInfoContent, buildInfoContent, formatScorePoints, infoSectionNode, infoStepNode, initInfoOverlay, openTaskInfo };
