@@ -565,7 +565,7 @@ var GameBundle = (function () {
         x: "\u2715"
     };
     // docs/game-constants.js
-    var VERSION = "0.129.7";
+    var VERSION = "0.131.0";
     var STORAGE_KEY = "todo-mwe-state";
     var IMPORTANCE_COLORS = [
         "#b5b3c3",
@@ -2826,6 +2826,10 @@ var GameBundle = (function () {
             addStep("difficulty", "Hard difficulty", "Fixed difficulty bonus", 10);
         else if (task.difficulty === "medium")
             addStep("difficulty", "Medium difficulty", "Fixed difficulty bonus", 5);
+        var subtasksDone = task.subtasks.filter(function (st) { return st.done; }).length;
+        if (subtasksDone > 0 && subtasksDone < task.subtasks.length) {
+            addStep("started", "Already started", "".concat(subtasksDone, " of ").concat(task.subtasks.length, " subtasks done"), 10);
+        }
         if (isIgnored(task, now))
             addStep("ignored", "Ignored", "Ignore rule is active", -30);
         var importance = task.importance || 0;

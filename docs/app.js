@@ -1,7 +1,7 @@
 import { initForm, updateCreateFormMode } from "./app-form.js";
 import { initAddPanel } from "./app-add.js";
 import { initBin } from "./app-bin.js";
-import { deleteGroupWithConfirm, render, spawnBonusSparkles, spawnBoostSparkle, spawnGoalSparkles, updateLiveClocks } from "./app-list.js";
+import { deleteGroupWithConfirm, refreshHighlights, render, renderAutomatically, spawnBonusSparkles, spawnBoostSparkle, spawnGoalSparkles, updateLiveClocks } from "./app-list.js";
 import { promptDifficultyRating } from "./app-edit.js";
 import { closeUndo, funToggleCelebration, showToast } from "./app-ui.js";
 import { initOverlays, openWeekReview } from "./app-overlays.js";
@@ -41,8 +41,9 @@ const dailyGoal = DAILY_GOALS[reachedGoalCount(state.dailyCompleted)] ?? DAILY_G
 ensureNotificationPermission().then((granted) => {
   if (granted) syncDailyReminder({ streak: state.firstTaskStreak, dailyCompleted: state.dailyCompleted, dailyGoal });
 });
-setInterval(() => { checkRecurringTasks(); purgeOldCompletedTasks(); purgeBin(); ensureBackupReminder(); }, 15000);
-setInterval(rolloverCheckpoints, 60000);
+setInterval(() => renderAutomatically(() => { checkRecurringTasks(); purgeOldCompletedTasks(); purgeBin(); ensureBackupReminder(); }), 15000);
+setInterval(() => renderAutomatically(rolloverCheckpoints), 60000);
+setInterval(refreshHighlights, 10000);
 setInterval(updateLiveClocks, 1000);
 setInterval(() => { if (state.boostUntil > Date.now()) spawnBoostSparkle(); }, 150);
 setInterval(spawnGoalSparkles, 200);

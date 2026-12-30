@@ -8,6 +8,7 @@ import { renderBalances, showUndo, vibrateForReward } from "./app-ui.js";
 import { DELETE_ARM_MS, DIFFICULTY_OPTIONS, armDeleteButton, buildChainColorInfo, buildSelect, chainDot, chainInlineSymbol, chainLinkNode, chainOrdered, chainVisibility, formatDeadline, formatDurationMinutes, formatEnableIn, formatResetIn, formatMinutesSeconds, isGlobalEditMode, sortTasks, timeLimitRemaining, zigzagEdgeNode } from "./app-util.js";
 import { ICONS } from "./game-icons.js";
 import { renderFirstTaskHint } from "./app-first-task.js";
+import { glideList, listIsMoving, movedIds, playListMove, stopListMove } from "./app-list-move.js";
 
 const E = AppUI.edit;
 
@@ -624,14 +625,87 @@ function renderProgress() {
   renderWeeklyProgress();
 }
 
+const AUTOMATIC_PACE = 1.6; // how much longer a move takes that no tap caused
+let automatic = false;
+let highlightsBefore = null; // [{ id, score }] as last drawn in the Highlight tab
+
 let render = function () {
   renderTabs();
+  const inHighlight = AppUI.activeTab === "highlight";
+  const editing = Boolean(E.active || E.pending);
+  if (listIsMoving()) {
+    // The move ends with a fresh render, so the list can wait for that.
+    if (inHighlight && !editing) return renderAroundList();
+    stopListMove();
+    highlightsBefore = null;
+  }
+  const { shown, chainInfo, chainVis } = tasksToShow(inHighlight);
+  AppUI.els.emptyHint.classList.toggle("hidden", shown.length > 0);
+  AppUI.els.emptyHint.textContent = inHighlight
+    ? "Everything done! " + ICONS.party
+    : "Nothing to do yet " + ICONS.emDash + " add a task! " + ICONS.party;
+  renderAroundList();
+  const highlights = inHighlight ? shown.map((t) => ({ id: t.id, score: Game.highlightRating(t) })) : null;
+  const pace = automatic ? AUTOMATIC_PACE : 1;
+  if (highlights && highlightsBefore && !editing) {
+    if (moveHighlights(highlights, chainInfo, chainVis, pace)) return;
+    if (automatic) {
+      highlightsBefore = highlights;
+      glideList(() => renderList(shown, chainInfo, chainVis), pace);
+      return;
+    }
+  }
+  highlightsBefore = highlights;
+  renderList(shown, chainInfo, chainVis);
+};
+
+function tasksToShow(inHighlight) {
   const visible = tasksForTab();
-  const base = AppUI.activeTab === "highlight" ? Game.sortHighlights(visible) : sortTasks(visible);
+  const base = inHighlight ? Game.sortHighlights(visible) : sortTasks(visible);
   const sorted = chainOrdered(visible, base);
-  const chainVis = chainVisibility(Game.state.tasks, isGlobalEditMode() || AppUI.activeTab === "highlight", (h) => AppUI.expandedChains.has("t:" + h));
+  const chainVis = chainVisibility(Game.state.tasks, isGlobalEditMode() || inHighlight, (h) => AppUI.expandedChains.has("t:" + h));
   const chainInfo = buildChainColorInfo(Game.state.tasks);
   const shown = sorted.filter((t) => !chainVis.get(t.id).hidden);
+  return { shown, chainInfo, chainVis };
+}
+
+// For updates that no tap caused: the list then moves more slowly.
+function renderAutomatically(update) {
+  automatic = true;
+  try {
+    update();
+  } finally {
+    automatic = false;
+  }
+}
+
+// Scores change with time, so the open Highlight tab is sorted again now and
+// then. It waits while someone types, edits, or holds a finger on the list.
+function refreshHighlights() {
+  if (AppUI.activeTab !== "highlight" || !highlightsBefore || document.hidden || listIsMoving()) return;
+  const { listEl } = AppUI.els;
+  if (E.active || E.pending || isGlobalEditMode() || AppUI.drag.active || AppUI.drag.armed) return;
+  if (listEl.querySelector(":active, .subtask-add-form:not(.hidden)")) return;
+  const { shown } = tasksToShow(true);
+  if (shown.length === highlightsBefore.length && shown.every((t, i) => t.id === highlightsBefore[i].id)) return;
+  renderAutomatically(render);
+}
+
+// Shows open tasks that change their place in the Highlight tab, or drop out of
+// it, before the list is updated. Returns false when none does.
+function moveHighlights(highlights, chainInfo, chainVis, pace) {
+  const open = new Map(Game.state.tasks.filter((t) => !t.done).map((t) => [t.id, t]));
+  const before = highlightsBefore.filter((entry) => open.has(entry.id));
+  const moved = movedIds(before, highlights);
+  if (moved.length === 0) return false;
+  renderList(before.map((entry) => open.get(entry.id)), chainInfo, chainVis);
+  return playListMove(moved, highlights.map((entry) => entry.id), () => {
+    highlightsBefore = null;
+    render();
+  }, pace);
+}
+
+function renderList(shown, chainInfo, chainVis) {
   const openEdit = E.active && E.active.scope.isConnected ? E.active : null;
   if (openEdit) {
     E.pending = { kind: "restore", taskId: E.taskId, subKey: E.subtaskKey, controls: openEdit.controls, onSave: openEdit.onSave };
@@ -659,10 +733,9 @@ let render = function () {
   }
 
   AppUI.els.listEl.classList.toggle("editing", E.taskId !== null || E.subtaskKey !== null);
-  AppUI.els.emptyHint.classList.toggle("hidden", shown.length > 0);
-  AppUI.els.emptyHint.textContent = AppUI.activeTab === "highlight"
-    ? "Everything done! " + ICONS.party
-    : "Nothing to do yet " + ICONS.emDash + " add a task! " + ICONS.party;
+}
+
+function renderAroundList() {
   renderFirstTaskHint();
   renderBalances();
 
@@ -785,4 +858,4 @@ function updateLiveClocks() {
 
 }
 
-export { deleteGroupWithConfirm, deleteTaskWithConfirm, render, renderTabs, spawnBonusSparkles, spawnBoostSparkle, spawnGoalSparkles, subtaskAddRow, subtaskCheckbox, subtaskListNode, subtaskRow, taskActionsNode, taskCheckbox, taskMetaNode, taskNode, taskTimeBadge, taskTitleNode, tasksForTab, updateLiveClocks  };
+export { deleteGroupWithConfirm, deleteTaskWithConfirm, refreshHighlights, render, renderAutomatically, renderTabs, spawnBonusSparkles, spawnBoostSparkle, spawnGoalSparkles, subtaskAddRow, subtaskCheckbox, subtaskListNode, subtaskRow, taskActionsNode, taskCheckbox, taskMetaNode, taskNode, taskTimeBadge, taskTitleNode, tasksForTab, updateLiveClocks  };

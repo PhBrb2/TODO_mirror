@@ -49,6 +49,10 @@ function highlightRatingBreakdown(task, now = Date.now()) {
   }
   if (task.difficulty === "hard") addStep("difficulty", "Hard difficulty", "Fixed difficulty bonus", 10);
   else if (task.difficulty === "medium") addStep("difficulty", "Medium difficulty", "Fixed difficulty bonus", 5);
+  const subtasksDone = task.subtasks.filter((st) => st.done).length;
+  if (subtasksDone > 0 && subtasksDone < task.subtasks.length) {
+    addStep("started", "Already started", `${subtasksDone} of ${task.subtasks.length} subtasks done`, 10);
+  }
   if (isIgnored(task, now)) addStep("ignored", "Ignored", "Ignore rule is active", -30);
   const importance = task.importance || 0;
   addStep("importance", "Importance", `${importance} × 2`, importance * 2);
