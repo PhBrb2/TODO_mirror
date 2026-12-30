@@ -1,6 +1,6 @@
-import { ACHIEVEMENTS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_OPEN_MS, CHEST_XP, COIN_REWARD, DAILY_GOALS, EFFORT, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MORNING_END_HOUR, NIGHT_START_HOUR, OVERDUE_RATE, TIME_BONUS_COINS, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
+import { ACHIEVEMENTS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_OPEN_MS, CHEST_XP, COIN_REWARD, DAILY_GOALS, EFFORT, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MORNING_END_HOUR, NIGHT_START_HOUR, OVERDUE_RATE, REPEAT_XP_BONUS, TIME_BONUS_COINS, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
 import { addEffort, payOut, rewardRate } from "./game-pace.js";
-import { chestReady, isBoostActive, levelFromXp } from "./game-progression.js";
+import { chestReady, isBoostActive, levelFromXp, levelPercent } from "./game-progression.js";
 import { breakStreak, isOverdue, randomMultiplier, repeatKey, streakBonus, streakHasFailed } from "./game-schedule.js";
 import { defaultState, emitRender, saveState, emitToast, state } from "./game-state.js";
 import { ICONS } from "./game-icons.js";
@@ -44,12 +44,13 @@ function awardSubtask(subtask, parent) {
   const base = baseReward(subtask.difficulty);
   const rate = taskRewardRate(parent);
   const { coins, xp } = payOut(base.coins * rate, base.xp * rate);
+  const message = smallRewardText(coins, base.xp * rate);
   const leveledUp = grantXpAndCoins(coins, 0, xp);
   subtask.reward = { coins, gems: 0, xp, ...addEffort(EFFORT[subtask.difficulty]) };
   if (leveledUp) {
     announceLevelUp();
   } else if (coins > 0) {
-    emitToast(`+${coins} ${ICONS.coin}`);
+    emitToast(message);
   }
 }
 
@@ -135,21 +136,31 @@ function applyTimeBonus(task, reward) {
   return bonus;
 }
 
+// XP a repeating task pays on top, before scaling to the usual day.
+function repeatBonusXp(task) {
+  return task.repeat === "none" ? 0 : (XP_REWARD[task.difficulty] || 0) * REPEAT_XP_BONUS;
+}
+
 function computeReward(task) {
   const streakMult = task.streak > 0 ? streakBonus(task.streak) : 1;
   const rate = taskRewardRate(task);
   const reward = baseReward(task.difficulty, streakMult);
-  reward.gems = 0;
+  const partGems = { base: 0, bonus: 0 };
   if (GEM_CHANCE[task.difficulty] !== undefined && Math.random() < GEM_CHANCE[task.difficulty] * rate) {
-    reward.gems += GEM_BONUS_AMOUNT;
+    partGems.base = GEM_BONUS_AMOUNT;
   }
   if (task.bonus) {
     reward.coins += BONUS_TASK_COINS;
-    if (Math.random() < rate) reward.gems += BONUS_TASK_GEMS;
+    if (Math.random() < rate) partGems.bonus = BONUS_TASK_GEMS;
   }
-  reward.timeBonus = Math.round(applyTimeBonus(task, reward) * rate);
+  reward.gems = partGems.base + partGems.bonus;
+  const timeBonus = applyTimeBonus(task, reward);
+  reward.timeBonus = Math.round(timeBonus * rate);
+  const bonusXp = repeatBonusXp(task);
+  const parts = rewardParts(task, { mult: reward.mult, streakMult, timeBonus, xp: reward.xp, bonusXp });
+  const paid = payOut(reward.coins * rate, (reward.xp + bonusXp) * rate);
   const effort = addEffort(EFFORT[task.difficulty] || 0);
-  return { ...reward, ...payOut(reward.coins * rate, reward.xp * rate), ...effort };
+  return { ...reward, parts, partGems, percent: levelPercent((reward.xp + bonusXp) * rate), ...paid, ...effort };
 }
 
 function earnChest(openDelayMs) {
@@ -201,20 +212,85 @@ function grantMilestones() {
   };
 }
 
-function buildRewardMessage(task, reward, firstBonus) {
-  const parts = [];
-  if (reward.coins > 0) parts.push(`${reward.coins} ${ICONS.coin}`);
-  if (reward.gems > 0) parts.push(`${reward.gems} ${ICONS.gem}`);
-  if (parts.length === 0) parts.push("0 " + ICONS.coin);
-  let msg = "+" + parts.join(" + ");
-  if (reward.mult > 1.05) msg += ` (x${reward.mult.toFixed(2)})`;
-  if (task.streak > 1) msg += ` ${ICONS.fire} ${task.streak}`;
-  if (reward.timeBonus > 0) msg += ` ${ICONS.timeLimit} +${reward.timeBonus} on time`;
-  if (isOverdue(task, task.completedAt)) msg += ` ${ICONS.alarm} overdue -${Math.round((1 - OVERDUE_RATE) * 100)}%`;
-  if (firstBonus && firstBonus.streak >= 3) {
-    msg += ` ${ICONS.sunrise} first task x${state.firstTaskStreak}`;
+// The coins and XP a completed task paid, by what they were for, before scaling. The
+// luck and the usual day are not listed: they are spread over the other parts.
+function rewardParts(task, { mult, streakMult, timeBonus, xp, bonusXp }) {
+  const base = (COIN_REWARD[task.difficulty] || 0) * mult;
+  const boost = isBoostActive() ? base * streakMult * (BOOST_MULT - 1) : 0;
+  const parts = [
+    { id: "base", coins: base, xp },
+    { id: "streak", coins: base * (streakMult - 1), xp: 0 },
+    { id: "boost", coins: boost, xp: 0 },
+    { id: "bonus", coins: task.bonus ? BONUS_TASK_COINS : 0, xp: 0 },
+    { id: "time", coins: timeBonus, xp: 0 },
+    { id: "repeat", coins: 0, xp: bonusXp },
+  ];
+  if (isOverdue(task)) {
+    const lost = (key) => -parts.reduce((total, part) => total + part[key], 0) * (1 - OVERDUE_RATE);
+    parts.push({ id: "overdue", coins: lost("coins"), xp: lost("xp") });
   }
-  return msg;
+  return parts;
+}
+
+// Whole numbers in the same proportions as `amounts` that add up to exactly `total`.
+function spread(amounts, total) {
+  const sum = amounts.reduce((all, amount) => all + amount, 0);
+  if (sum <= 0) return amounts.map((_, i) => (i === 0 ? total : 0));
+  let exact = 0;
+  let given = 0;
+  return amounts.map((amount) => {
+    exact += (amount * total) / sum;
+    const whole = Math.round(exact) - given;
+    given += whole;
+    return whole;
+  });
+}
+
+// Decimals to show for a reward that fills this much of the level.
+function percentDigits(percent) {
+  return percent < 1 ? 2 : 1;
+}
+
+function amountText(coins, gems, percent = 0) {
+  const signed = (amount) => `${amount > 0 ? "+" : "-"}${Math.abs(amount)}`;
+  const amounts = [];
+  if (coins) amounts.push(`${signed(coins)} ${ICONS.coin}`);
+  if (gems) amounts.push(`${signed(gems)} ${ICONS.gem}`);
+  if (percent) amounts.push(`${signed(percent)}% ${ICONS.sparkles}`);
+  return amounts.join(" ");
+}
+
+// Coins, and XP as percent of the current level. Call it before the XP is granted.
+function smallRewardText(coins, xp) {
+  const percent = levelPercent(xp);
+  return amountText(coins, 0, Number(percent.toFixed(percentDigits(percent))));
+}
+
+const PART_ICONS = {
+  base: ICONS.puzzle,
+  streak: ICONS.fire,
+  boost: ICONS.bolt,
+  bonus: ICONS.star,
+  time: ICONS.timeLimit,
+  overdue: ICONS.alarm,
+  first: ICONS.sunrise,
+  repeat: ICONS.repeat,
+};
+
+// The toast for a completed task: the total, and a line for each part of it.
+function buildRewardMessage(reward, firstBonus) {
+  const coins = spread(reward.parts.map((part) => part.coins), reward.coins - (firstBonus ? firstBonus.coins : 0));
+  const unit = 10 ** percentDigits(reward.percent);
+  const total = Math.max(1, Math.round(reward.percent * unit));
+  const percents = spread(reward.parts.map((part) => part.xp), total);
+  const parts = reward.parts.map(({ id }, i) => ({
+    id, coins: coins[i], gems: reward.partGems[id] || 0, percent: percents[i] / unit,
+  }));
+  if (firstBonus) parts.push({ id: "first", coins: firstBonus.coins, gems: firstBonus.gems, percent: 0 });
+  const details = parts
+    .filter((part) => part.coins || part.gems || part.percent)
+    .map((part) => ({ label: PART_ICONS[part.id], value: amountText(part.coins, part.gems, part.percent) }));
+  return { message: amountText(reward.coins, reward.gems, total / unit), details };
 }
 
 function achievementById(id) {
@@ -280,4 +356,4 @@ function achievementProgressFromCompletion(task, completedAt) {
   };
 }
 
-export { achievementById, achievementIsUnlocked, achievementProgressFromCompletion, announceAchievements, announceLevelUp, applyTimeBonus, awardSubtask, baseReward, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestone, grantMilestones, grantXpAndCoins, openChest, reachedGoalCount, reachedWeeklyGoalCount, resetRewards, timeBonusEarned, trackAchievement, trackDailyGoal, updateStreak };
+export { achievementById, achievementIsUnlocked, achievementProgressFromCompletion, announceAchievements, announceLevelUp, applyTimeBonus, awardSubtask, baseReward, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestone, grantMilestones, grantXpAndCoins, openChest, reachedGoalCount, reachedWeeklyGoalCount, repeatBonusXp, resetRewards, smallRewardText, timeBonusEarned, trackAchievement, trackDailyGoal, updateStreak };

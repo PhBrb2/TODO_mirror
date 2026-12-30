@@ -30,6 +30,12 @@ function renderBalances() {
 
 let toastTimer = null;
 
+const TOAST_MS = 2800;
+// With lines below the message there is more to read.
+const DETAILS_TOAST_MS = 4500;
+// Time to read, decide and press the button.
+const ACTION_TOAST_MS = 8000;
+
 const toastQueue = [];
 
 // After saving a task: tell the user when its notification will not arrive.
@@ -44,6 +50,33 @@ function warnAboutNotification(task) {
   });
 }
 
+function toastDetails(details) {
+  const list = document.createElement("div");
+  list.className = "toast-details";
+  for (const { label, value } of details) {
+    const labelEl = document.createElement("span");
+    labelEl.textContent = label;
+    const valueEl = document.createElement("span");
+    valueEl.className = "toast-value";
+    valueEl.textContent = value;
+    list.append(labelEl, valueEl);
+  }
+  return list;
+}
+
+function toastButton({ label, run }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "toast-action";
+  btn.textContent = label;
+  btn.addEventListener("click", () => {
+    clearTimeout(toastTimer);
+    displayNextToast();
+    run();
+  });
+  return btn;
+}
+
 function displayNextToast() {
   const next = toastQueue.shift();
   if (next === undefined) {
@@ -51,13 +84,18 @@ function displayNextToast() {
     toastTimer = null;
     return;
   }
-  AppUI.els.toastEl.textContent = next;
+  const { message, details, action } = next;
+  const detailed = details.length > 0;
+  AppUI.els.toastEl.textContent = message;
+  AppUI.els.toastEl.classList.toggle("detailed", detailed || Boolean(action));
+  if (detailed) AppUI.els.toastEl.appendChild(toastDetails(details));
+  if (action) AppUI.els.toastEl.appendChild(toastButton(action));
   AppUI.els.toastEl.classList.remove("hidden");
-  toastTimer = setTimeout(displayNextToast, 2000);
+  toastTimer = setTimeout(displayNextToast, action ? ACTION_TOAST_MS : detailed ? DETAILS_TOAST_MS : TOAST_MS);
 }
 
-function showToast(message) {
-  toastQueue.push(message);
+function showToast(message, details = [], action = null) {
+  toastQueue.push({ message, details, action });
   if (toastTimer === null) displayNextToast();
 }
 

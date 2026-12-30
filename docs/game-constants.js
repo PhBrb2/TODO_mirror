@@ -1,6 +1,6 @@
 import { ICONS } from "./game-icons.js";
 
-const VERSION = "0.131.0";
+const VERSION = "0.133.2";
 const STORAGE_KEY = "todo-mwe-state";
 
 // Importance (priority) 0-10 stripe colors, bucketed onto the same palette as
@@ -72,12 +72,17 @@ const FIRST_TASK_COINS_MULT = { day1_2: 1, day3_6: 2.5, day7: 3 };
 
 const FIRST_TASK_GEM_CHANCE = { day1_2: 0, day3_6: 0.5, day7: 0.5 };
 
-const RATE_PROMPT_TIMEOUT = 6000;
-const RATING_BONUS_RATE = 0.1;
-
-const DIFFICULTY_SUGGESTION_STREAK = 5;
+// When to suggest another difficulty for a repeating task, by its difficulty now:
+// a lower one on this streak (the easier, the later), a higher one when it was done
+// this often without ever having a good streak (the harder, the later).
+const LOWER_AT_STREAK = { easy: 20, medium: 10, hard: 5 };
+const RAISE_AT_DONE = { too_easy: 10, easy: 15, medium: 20 };
+const GOOD_STREAK = 3;
 
 const XP_REWARD = { too_easy: 1, easy: 3, medium: 8, hard: 17 };
+
+// Share of its XP that a repeating task pays on top.
+const REPEAT_XP_BONUS = 0.2;
 
 // How much work a task is, to work out the usual day (game-pace.js).
 const EFFORT = { too_easy: 1, easy: 5, medium: 12, hard: 25 };
@@ -136,7 +141,7 @@ const TREATS = [
 // room-layout.js and room-arrange.js.
 // Prices and XP are tuned together: with 10 mixed tasks a day, half of them repeating
 // daily and missed on 1 day in 10, the coins for everything and the level for the last
-// item both take about 100 days.
+// item both take about 100 days (the level a little less, with REPEAT_XP_BONUS).
 const SHOP_ITEMS = [
   { id: "plant",       name: "Corner Plant",     emoji: ICONS.plant, costCoins: 100, costGems: 0, minLevel: 1, category: "plants" },
   { id: "mug",         name: "Coffee Mug",       emoji: ICONS.coffee, costCoins: 120, costGems: 0, minLevel: 1, category: "cozy" },
@@ -281,6 +286,7 @@ const SEEDLING = 0.16;
 const PLACEMENT_VERSION = 2;
 
 const DIFFICULTY_ORDER = ["too_easy", "easy", "medium", "hard"];
+const DIFFICULTY_LABELS = { too_easy: "Too easy", easy: "Easy", medium: "Medium", hard: "Hard" };
 
 const REPEAT_VALUES = ["none", "daily", "weekly", "monthly", "custom", "manual"];
 
@@ -331,4 +337,4 @@ const MORNING_END_HOUR = 12;
 
 const NIGHT_START_HOUR = 20;
 
-export { ACHIEVEMENTS, BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BIN_DAYS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BONUS_TASK_RATE, BOOST_CHANCE_PER_COMPLETION, BOOST_COOLDOWN_MS, BOOST_DURATION_MS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_ITEM_ID, CHEST_OPEN_MS, CHEST_PURCHASE_OPEN_MS, CHEST_XP, COIN_REWARD, COMPANIONS, COMPANION_ITEM_ID, CONFETTI_COUNT, CUSTOM_REPEAT_DEFAULT_MS, DAILY_GOALS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, EFFORT, FIRST_TASK_COINS_MULT, FIRST_TASK_GEM_CHANCE, FUN_TASK_COINS, FUN_TASK_COST, FUN_TASK_EFFORT, FUN_TASK_XP, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, GROWTH, HIGHLIGHT_COUNT, ICE_AGE_OPTIONS, IMPORTANCE_COLORS, LOOKS, LOOK_FREE_ITEM_PRICE, LOOK_PRICES, LOOK_SOFT_ITEMS, MORNING_END_HOUR, MULTIPLIER_MAX, MULTIPLIER_MIN, NIGHT_START_HOUR, OVERDUE_RATE, PLACEMENT_VERSION, RATE_PROMPT_TIMEOUT, RATING_BONUS_RATE, REMINDER_HOUR, REPEAT_VALUES, SCHEMA_VERSION, SEEDLING, SHOP_CATEGORIES, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY, STREAK_BONUS_MAX, STREAK_BONUS_PER_DAY, STREAK_BONUS_START_DAY, STREAK_FREEZE_GEM_COST, STREAK_REPAIR_COST, STREAK_REPAIR_MIN, STREAK_REPAIR_MS, TIME_BONUS_COINS, TREATS, VERSION, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_BASE_LEVEL, XP_REWARD, importanceColor };
+export { ACHIEVEMENTS, BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BIN_DAYS, BONUS_TASK_COINS, BONUS_TASK_GEMS, BONUS_TASK_RATE, BOOST_CHANCE_PER_COMPLETION, BOOST_COOLDOWN_MS, BOOST_DURATION_MS, BOOST_MULT, CHEST_COINS, CHEST_GEMS, CHEST_ITEM_ID, CHEST_OPEN_MS, CHEST_PURCHASE_OPEN_MS, CHEST_XP, COIN_REWARD, COMPANIONS, COMPANION_ITEM_ID, CONFETTI_COUNT, CUSTOM_REPEAT_DEFAULT_MS, DAILY_GOALS, DIFFICULTY_LABELS, DIFFICULTY_ORDER, EFFORT, FIRST_TASK_COINS_MULT, FIRST_TASK_GEM_CHANCE, FUN_TASK_COINS, FUN_TASK_COST, FUN_TASK_EFFORT, FUN_TASK_XP, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, GOOD_STREAK, GROWTH, HIGHLIGHT_COUNT, ICE_AGE_OPTIONS, IMPORTANCE_COLORS, LOOKS, LOWER_AT_STREAK, LOOK_FREE_ITEM_PRICE, LOOK_PRICES, LOOK_SOFT_ITEMS, MORNING_END_HOUR, MULTIPLIER_MAX, MULTIPLIER_MIN, NIGHT_START_HOUR, OVERDUE_RATE, PLACEMENT_VERSION, REMINDER_HOUR, RAISE_AT_DONE, REPEAT_VALUES, REPEAT_XP_BONUS, SCHEMA_VERSION, SEEDLING, SHOP_CATEGORIES, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY, STREAK_BONUS_MAX, STREAK_BONUS_PER_DAY, STREAK_BONUS_START_DAY, STREAK_FREEZE_GEM_COST, STREAK_REPAIR_COST, STREAK_REPAIR_MIN, STREAK_REPAIR_MS, TIME_BONUS_COINS, TREATS, VERSION, WEEKLY_GOALS, WEEKLY_GOAL_REWARD, XP_BASE_LEVEL, XP_REWARD, importanceColor };

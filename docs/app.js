@@ -2,7 +2,6 @@ import { initForm, updateCreateFormMode } from "./app-form.js";
 import { initAddPanel } from "./app-add.js";
 import { initBin } from "./app-bin.js";
 import { deleteGroupWithConfirm, refreshHighlights, render, renderAutomatically, spawnBonusSparkles, spawnBoostSparkle, spawnGoalSparkles, updateLiveClocks } from "./app-list.js";
-import { promptDifficultyRating } from "./app-edit.js";
 import { closeUndo, funToggleCelebration, showToast } from "./app-ui.js";
 import { initOverlays, openWeekReview } from "./app-overlays.js";
 import { initInfoOverlay } from "./app-info.js";
@@ -22,8 +21,7 @@ import { hydrateIcons } from "./game-icons.js";
 import { adoptAssistantState, ensureNotificationPermission, syncDailyReminder } from "./native-bridge.js";
 
 ui.render = () => render();
-ui.showToast = (message) => showToast(message);
-ui.promptDifficultyRating = (task) => promptDifficultyRating(task);
+ui.showToast = (message, details, action) => showToast(message, details, action);
 
 AppUI.els.versionEl.textContent = "v" + VERSION;
 

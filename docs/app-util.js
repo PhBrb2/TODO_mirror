@@ -1,14 +1,10 @@
+import { DIFFICULTY_LABELS } from "./game-constants.js";
 import { chainHead } from "./game-tasks.js";
 import { isIgnored } from "./game-schedule.js";
 import { ICONS } from "./game-icons.js";
 import { isNative } from "./native-bridge.js";
 
-const DIFFICULTY_OPTIONS = [
-  ["too_easy", "Too easy"],
-  ["easy", "Easy"],
-  ["medium", "Medium"],
-  ["hard", "Hard"],
-];
+const DIFFICULTY_OPTIONS = Object.entries(DIFFICULTY_LABELS);
 
 const REPEAT_OPTIONS = [
   ["none", "No repeat"],

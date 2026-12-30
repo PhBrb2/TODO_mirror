@@ -762,80 +762,6 @@ body.actions-hidden .subtask-add { display: none; }
 .edit-controls > button:first-of-type { background: var(--accent); color: #fff; }
 .edit-controls > button:last-of-type { background: #fff; color: var(--muted); }
 
-.rating-panel {
-  position: fixed;
-  bottom: 80px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--card);
-  color: var(--text);
-  border-radius: 14px;
-  padding: 12px 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  box-shadow: 0 4px 16px rgba(45, 42, 61, 0.25);
-  font-size: 0.85rem;
-  max-width: 92vw;
-  z-index: 20;
-  animation: pop 0.3s ease;
-}
-
-.rating-panel button:not(.rating-close) {
-  border: 1px solid var(--accent-soft);
-  background: #fff;
-  color: var(--accent);
-  border-radius: 16px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.rating-close {
-  position: absolute;
-  top: -10px;
-  right: -10px;
-  width: 32px;
-  height: 32px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: none;
-  background: var(--card);
-  box-shadow: 0 2px 8px rgba(45, 42, 61, 0.3);
-  padding: 0;
-  display: grid;
-  place-items: center;
-}
-
-.rating-close-x {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 16px;
-  line-height: 1;
-  color: var(--accent);
-}
-
-.rating-ring {
-  position: absolute;
-  inset: 0;
-  width: 32px;
-  height: 32px;
-  transform: rotate(-90deg);
-}
-
-.rating-ring circle {
-  fill: none;
-  stroke-width: 3;
-}
-
-.rating-ring-bar {
-  stroke: var(--accent);
-  stroke-linecap: round;
-}
-
 .task-delete {
   border: none;
   background: none;
@@ -1177,6 +1103,45 @@ body:has(#task-list.editing) #add-task-btn { display: none; }
   box-shadow: 0 4px 16px rgba(0, 184, 148, 0.4);
   animation: pop 0.3s ease;
   z-index: 60;
+}
+
+/* A total with the parts it is made of. */
+.toast.detailed {
+  bottom: calc(84px + env(safe-area-inset-bottom)); /* above the + button */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  border-radius: 18px;
+  text-align: center;
+  font-size: 1.15rem;
+}
+
+.toast-details {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px 18px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.4);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.toast-value { text-align: right; white-space: nowrap; }
+
+.toast-action {
+  display: block;
+  min-height: 40px;
+  margin: 10px auto 0;
+  padding: 0 18px;
+  border: none;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
 }
 
 @keyframes pop {

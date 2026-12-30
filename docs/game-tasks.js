@@ -1,10 +1,10 @@
-import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BIN_DAYS, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_COST, FUN_TASK_EFFORT, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, WEEKLY_GOAL_REWARD } from "./game-constants.js";
+import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BIN_DAYS, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_LABELS, DIFFICULTY_ORDER, FUN_TASK_COINS, FUN_TASK_COST, FUN_TASK_EFFORT, FUN_TASK_XP, GOAL_REWARD, GOOD_STREAK, HIGHLIGHT_COUNT, LOWER_AT_STREAK, RAISE_AT_DONE, REPEAT_VALUES, WEEKLY_GOAL_REWARD } from "./game-constants.js";
 import { normalizeRule } from "./game-rules.js";
 import { addEffort, payOut, removeEffort, rewardRate } from "./game-pace.js";
 import { applyFirstTaskBonus, maybeStartBoost, reopenFirstTaskBonus, rolloverCheckpoints } from "./game-progression.js";
-import { achievementProgressFromCompletion, announceAchievements, announceLevelUp, awardSubtask, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestones, grantXpAndCoins, reachedGoalCount, reachedWeeklyGoalCount, trackAchievement, trackDailyGoal, updateStreak } from "./game-rewards.js";
+import { achievementProgressFromCompletion, announceAchievements, announceLevelUp, awardSubtask, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestones, grantXpAndCoins, reachedGoalCount, reachedWeeklyGoalCount, smallRewardText, trackAchievement, trackDailyGoal, updateStreak } from "./game-rewards.js";
 import { isIgnored, isoWeekKey, nextDeadlineFor, nextOccurrence, repeatKey } from "./game-schedule.js";
-import { clampWeekdays, normalizeNotifyBefore, itemIsOwned, emitPromptDifficultyRating, emitRender, saveState, emitToast, state } from "./game-state.js";
+import { clampWeekdays, normalizeNotifyBefore, itemIsOwned, emitRender, saveState, emitToast, state } from "./game-state.js";
 import { hapticImpact, hapticNotification } from "./native-bridge.js";
 import { ICONS } from "./game-icons.js";
 
@@ -160,8 +160,9 @@ function addTask(title, difficulty, repeat, deadlineInput, importance = 3, fun =
     brokenStreak: null,
     timeLimit: isNonTask ? 0 : normalizeTimeLimit(timeLimit),
     startedAt: 0,
-    ratedDifficulty: null,
-    difficultySuggested: false,
+    timesDone: 0, // at this difficulty
+    bestStreak: 0, // of the streaks that ended
+    difficultySuggested: null, // "raise" or "lower", at this difficulty
     completedViaSubtasks: false,
     subtasks: [],
   };
@@ -171,6 +172,13 @@ function addTask(title, difficulty, repeat, deadlineInput, importance = 3, fun =
   saveState();
   emitRender();
   return task.id;
+}
+
+function setDifficulty(task, difficulty) {
+  if (difficulty === task.difficulty) return;
+  task.difficulty = difficulty;
+  task.timesDone = 0;
+  task.difficultySuggested = null;
 }
 
 function deriveDifficulty(task) {
@@ -194,7 +202,7 @@ function addSubtask(parentId, title, difficulty) {
     done: false,
     chainedAfter: 0,
   });
-  parent.difficulty = deriveDifficulty(parent);
+  setDifficulty(parent, deriveDifficulty(parent));
   saveState();
   emitRender();
 }
@@ -203,7 +211,7 @@ function editSubtask(parent, subtask, title, difficulty) {
   const t = (title || "").trim();
   if (t) subtask.title = t;
   if (difficulty in COIN_REWARD) subtask.difficulty = difficulty;
-  parent.difficulty = deriveDifficulty(parent);
+  setDifficulty(parent, deriveDifficulty(parent));
   saveState();
   emitRender();
 }
@@ -321,12 +329,12 @@ function undoOnce(restore) {
 function deleteSubtask(parent, subtaskId) {
   const { rest, restore } = withoutItems(parent.subtasks, new Set([subtaskId]));
   parent.subtasks = rest;
-  parent.difficulty = deriveDifficulty(parent);
+  setDifficulty(parent, deriveDifficulty(parent));
   saveState();
   emitRender();
   return undoOnce(() => {
     parent.subtasks = restore(parent.subtasks);
-    parent.difficulty = deriveDifficulty(parent);
+    setDifficulty(parent, deriveDifficulty(parent));
   });
 }
 
@@ -523,9 +531,10 @@ function completeFunTask(task) {
   const rate = rewardRate();
   const { coins, xp } = payOut(FUN_TASK_COINS * rate, FUN_TASK_XP * rate);
   task.reward = { coins, gems: 0, xp, ...addEffort(FUN_TASK_EFFORT) };
+  const earned = smallRewardText(coins, FUN_TASK_XP * rate);
   const leveledUp = grantXpAndCoins(coins, 0, xp);
   logCompletion(task, task.reward);
-  emitToast(`${ICONS.party} +${coins} ${ICONS.coin}`);
+  emitToast(`${ICONS.party} ${earned}`);
   if (leveledUp) announceLevelUp();
   announceAchievements(trackAchievement({
     totalCompleted: state.achievements.stats.totalCompleted + 1,
@@ -548,6 +557,7 @@ function completeTask(task) {
   task.startedAt = 0;
   task.completedAt = Date.now();
   if (task.backupReminder) state.backupReminderSnoozedAt = task.completedAt;
+  task.timesDone += 1;
   if (task.repeat !== "manual") updateStreak(task, task.completedAt);
 
   // Checking off a parent also checks off all its subtasks (the user did
@@ -595,36 +605,17 @@ function completeTask(task) {
   } else if (milestones.dailyReward > 0) {
     emitToast(`${ICONS.party} Daily goal reached! +${GOAL_REWARD} ${ICONS.coin}`);
   }
-  emitToast(buildRewardMessage(task, reward, firstBonus));
+  const { message, details } = buildRewardMessage(reward, firstBonus);
+  emitToast(message, details);
   logCompletion(task, reward);
 
   if (chestEarned) emitToast(ICONS.chest + " Chest earned! Opens in 12h");
   maybeStartBoost();
-  emitPromptDifficultyRating(task);
-  maybeSuggestDifficultyReduction(task);
+  maybeSuggestDifficulty(task);
   hapticNotification("Success");
   if (leveledUp) hapticImpact("Heavy");
   saveState();
   emitRender();
-}
-
-// 10% bonus on the task's stored reward when the user rates the task after
-// completing it. The bonus is folded into task.reward so an uncheck claws
-// it back together with the original reward. Returns the bonus granted.
-function awardRatingBonus(task) {
-  const base = task.reward;
-  if (!base) return null;
-  const bonus = {
-    ...payOut((base.coins || 0) * RATING_BONUS_RATE, (base.xp || 0) * RATING_BONUS_RATE),
-    gems: Math.round((base.gems || 0) * RATING_BONUS_RATE),
-  };
-  if (!bonus.coins && !bonus.gems && !bonus.xp) return null;
-  const leveledUp = grantXpAndCoins(bonus.coins, bonus.gems, bonus.xp);
-  base.coins = (base.coins || 0) + bonus.coins;
-  base.gems = (base.gems || 0) + bonus.gems;
-  base.xp = (base.xp || 0) + bonus.xp;
-  if (leveledUp) announceLevelUp();
-  return bonus;
 }
 
 const COMPLETION_LOG_MAX = 500;
@@ -706,6 +697,7 @@ function uncompleteFunTask(task) {
 
 function uncompleteOneTask(task) {
   task.done = false;
+  task.timesDone = Math.max(0, task.timesDone - 1);
   task.startedAt = 0;
   removeCompletionLogEntry(task);
   const key = task.completedAt ? repeatKey(task, task.completedAt) : null;
@@ -904,17 +896,40 @@ function purgeOldCompletedTasks() {
   emitRender();
 }
 
-function maybeSuggestDifficultyReduction(task) {
-  if (task.difficultySuggested) return;
-  if (task.streak < DIFFICULTY_SUGGESTION_STREAK) return;
-  if (task.ratedDifficulty === "harder") return;
-  task.difficultySuggested = true;
-  const order = Object.keys(COIN_REWARD);
-  const idx = order.indexOf(task.difficulty);
-  if (idx <= 0) return;
-  emitToast(
-    `${ICONS.bulb} "${task.title}" is going strong (${ICONS.fire} ${task.streak}). Consider lowering its difficulty.`
-  );
+// "raise", "lower" or null. Each is suggested once per difficulty.
+function difficultySuggestion(task) {
+  if (task.repeat === "none" || task.repeat === "manual") return null;
+  const bestStreak = Math.max(task.bestStreak, task.streak);
+  // No limit for a difficulty means never: comparing with undefined is false.
+  const lowerAt = LOWER_AT_STREAK[task.difficulty];
+  if (task.streak >= lowerAt && task.timesDone >= lowerAt) {
+    return task.difficultySuggested === "lower" ? null : "lower";
+  }
+  if (task.timesDone >= RAISE_AT_DONE[task.difficulty] && bestStreak < GOOD_STREAK) {
+    return task.difficultySuggested === "raise" ? null : "raise";
+  }
+  return null;
+}
+
+function maybeSuggestDifficulty(task) {
+  const suggestion = difficultySuggestion(task);
+  if (!suggestion) return;
+  task.difficultySuggested = suggestion;
+  const raise = suggestion === "raise";
+  const difficulty = DIFFICULTY_ORDER[DIFFICULTY_ORDER.indexOf(task.difficulty) + (raise ? 1 : -1)];
+  const label = DIFFICULTY_LABELS[difficulty];
+  const reason = raise
+    ? `"${task.title}" seems hard to keep up. Raise its difficulty?`
+    : `"${task.title}" is going strong (${ICONS.fire} ${task.streak}). Lower its difficulty?`;
+  // With subtasks, the difficulty is that of the hardest one: nothing to set here.
+  const action = task.subtasks.length > 0 ? null : {
+    label: `Set to ${label}`,
+    run: () => {
+      editTask(task.id, { difficulty });
+      emitToast(`${ICONS.check} Difficulty set to ${label}`);
+    },
+  };
+  emitToast(`${ICONS.bulb} ${reason}`, [], action);
 }
 
 const EDIT_UPDATERS = {
@@ -931,11 +946,16 @@ const EDIT_UPDATERS = {
     if (task.fun) payForFun(task);
   },
   difficulty(task, v) {
-    if (v in COIN_REWARD && task.subtasks.length === 0) task.difficulty = v;
+    if (v in COIN_REWARD && task.subtasks.length === 0) setDifficulty(task, v);
   },
   repeat(task, v) {
     if (!REPEAT_VALUES.includes(v)) return;
-    if (v !== task.repeat) task.brokenStreak = null;
+    if (v !== task.repeat) {
+      task.brokenStreak = null;
+      task.timesDone = 0;
+      task.bestStreak = 0;
+      task.difficultySuggested = null;
+    }
     task.repeat = v;
     if (v === "none" || v === "manual") {
       task.streak = 0;
@@ -1012,4 +1032,4 @@ function editTask(id, updates) {
   emitRender();
 }
 
-export { EDIT_UPDATERS, addSubtask, addTask, awardRatingBonus, chainHead, createGroup, deleteFromBin, deleteGroup, emptyBin, purgeBin, restoreFromBin, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, renameGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightRatingBreakdown, highlightTasks, sortHighlights, maybeSuggestDifficultyReduction, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };
+export { EDIT_UPDATERS, addSubtask, addTask, chainHead, createGroup, deleteFromBin, deleteGroup, emptyBin, purgeBin, restoreFromBin, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, renameGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightRatingBreakdown, highlightTasks, sortHighlights, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, COMPANIONS, COMPANION_ITEM_ID, CUSTOM_REPEAT_DEFAULT_MS, GROWTH, LOOKS, LOOK_SOFT_ITEMS, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY } from "./game-constants.js";
+import { ACHIEVEMENTS, CHEST_OPEN_MS, COIN_REWARD, COMPANIONS, COMPANION_ITEM_ID, CUSTOM_REPEAT_DEFAULT_MS, GOOD_STREAK, GROWTH, LOOKS, LOOK_SOFT_ITEMS, PLACEMENT_VERSION, REPEAT_VALUES, SCHEMA_VERSION, SHOP_ITEMS, STARTER_ITEMS, STORAGE_KEY } from "./game-constants.js";
 import { sanitizeSpot } from "./room-layout.js";
 import { migratePace } from "./game-pace.js";
 import { normalizeRule } from "./game-rules.js";
@@ -176,8 +176,11 @@ const TASK_FIELD_MIGRATORS = {
   streakFreezeKey: (raw) => (typeof raw.streakFreezeKey === "string" ? raw.streakFreezeKey : null),
   timeLimit: (raw) => num(raw.timeLimit, 0),
   startedAt: (raw) => num(raw.startedAt, 0),
-  ratedDifficulty: (raw) => raw.ratedDifficulty ?? null,
-  difficultySuggested: (raw) => raw.difficultySuggested === true,
+  // Before 0.132.0 nothing was counted, and difficultySuggested was true once a
+  // task had reached a streak of 5, which is a good one.
+  timesDone: (raw) => num(raw.timesDone, num(raw.streak, 0)),
+  bestStreak: (raw) => num(raw.bestStreak, raw.difficultySuggested === true ? GOOD_STREAK : 0),
+  difficultySuggested: (raw) => (["lower", "raise"].includes(raw.difficultySuggested) ? raw.difficultySuggested : null),
   completedViaSubtasks: (raw) => raw.completedViaSubtasks === true,
   reward: (raw) => MIGRATE_REWARD(raw.reward),
   subtasks: (raw) =>
@@ -441,17 +444,16 @@ function normalizeWeekdays(raw, legacySingle) {
 const ui = {
   render() {},
   showToast() {},
-  promptDifficultyRating() {},
 };
 
 function emitRender() { ui.render(); }
 
-function emitToast(message) { ui.showToast(message); }
-
-function emitPromptDifficultyRating(task) { ui.promptDifficultyRating(task); }
+// details: optional lines { label, value } below the message.
+// action: optional button { label, run } below the message.
+function emitToast(message, details, action) { ui.showToast(message, details, action); }
 
 function itemIsOwned(id) {
   return state.ownedItems.includes(id);
 }
 
-export { clampWeekdays, defaultAchievementStats, exportState, importState, defaultState, emitPromptDifficultyRating, emitRender, emitToast, isRecord, itemIsOwned, loadState, lookFits, migrateAchievements, migratePlacedItems, migrateState, migrateTask, normalizeNotifyBefore, normalizePlaced, normalizeWeekdays, noteExport, num, ownedItemIds, resetState, saveState, state, str, totalStreakSum, ui };
+export { clampWeekdays, defaultAchievementStats, exportState, importState, defaultState, emitRender, emitToast, isRecord, itemIsOwned, loadState, lookFits, migrateAchievements, migratePlacedItems, migrateState, migrateTask, normalizeNotifyBefore, normalizePlaced, normalizeWeekdays, noteExport, num, ownedItemIds, resetState, saveState, state, str, totalStreakSum, ui };

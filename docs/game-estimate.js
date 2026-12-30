@@ -1,7 +1,7 @@
 import { BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, COIN_REWARD, FUN_TASK_COINS, FUN_TASK_XP, GEM_BONUS_AMOUNT, GEM_CHANCE, GOAL_REWARD, MULTIPLIER_MAX, MULTIPLIER_MIN, OVERDUE_RATE, TIME_BONUS_COINS, WEEKLY_GOAL_REWARD, XP_REWARD } from "./game-constants.js";
 import { rewardRate } from "./game-pace.js";
 import { isBoostActive, nextFirstTaskBonus } from "./game-progression.js";
-import { reachedGoalCount, reachedWeeklyGoalCount, timeBonusEarned } from "./game-rewards.js";
+import { reachedGoalCount, reachedWeeklyGoalCount, repeatBonusXp, timeBonusEarned } from "./game-rewards.js";
 import { dayKey, isOverdue, streakBonus } from "./game-schedule.js";
 import { state } from "./game-state.js";
 
@@ -52,7 +52,7 @@ function estimateReward(task) {
     paceStep();
     times("overdue", "Overdue", "Past its deadline", overdue);
   }
-  xp += (XP_REWARD[task.difficulty] || 0) * rate;
+  xp += ((XP_REWARD[task.difficulty] || 0) + repeatBonusXp(task)) * rate;
 
   const open = task.subtasks.filter((st) => !st.done);
   xp += open.reduce((sum, st) => sum + (XP_REWARD[st.difficulty] || 0), 0) * rate;

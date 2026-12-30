@@ -23,6 +23,12 @@ function levelStartXp(level) {
   return level === 1 ? 0 : xpForLevel(level);
 }
 
+// How much of the current level this XP fills, in percent.
+function levelPercent(xp) {
+  const level = levelFromXp(state.xp);
+  return (xp / (levelStartXp(level + 1) - levelStartXp(level))) * 100;
+}
+
 function chestReady(chest) {
   if (chest.opened) return false;
   const openDelay = chest.openDelayMs ?? CHEST_OPEN_MS;
@@ -95,4 +101,4 @@ function reopenFirstTaskBonus(streak, completedAt, now = Date.now()) {
   state.lastFirstTaskDayKey = streak > 1 ? previousDayKey(now) : null;
 }
 
-export { applyFirstTaskBonus, chestReady, firstTaskTier, isBoostActive, levelFromXp, levelStartXp, maybeStartBoost, nextFirstTaskBonus, reopenFirstTaskBonus, rolloverCheckpoints, xpForLevel };
+export { applyFirstTaskBonus, chestReady, firstTaskTier, isBoostActive, levelFromXp, levelPercent, levelStartXp, maybeStartBoost, nextFirstTaskBonus, reopenFirstTaskBonus, rolloverCheckpoints, xpForLevel };

@@ -2,7 +2,7 @@ import * as Game from "./game.js";
 import { buildRuleSection, buildScheduleControls, scheduleShowsTimeOfDay } from "./app-form.js";
 import { AppUI } from "./app-state.js";
 import { CUSTOM_DAYS_OPTIONS, CUSTOM_HOURS_OPTIONS, CUSTOM_MINUTES_OPTIONS, DIFFICULTY_OPTIONS, IMPORTANCE_OPTIONS, REPEAT_OPTIONS, buildSelect, createDueAtWheels, createFieldToggle, createNotifyField, createTimeLimitField, createWheel, labeledField, readScheduleValues, scheduleValuesFromTask } from "./app-util.js";
-import { funToggleCelebration, showToast, warnAboutNotification } from "./app-ui.js";
+import { funToggleCelebration, warnAboutNotification } from "./app-ui.js";
 import { render } from "./app-list.js";
 import { ICONS } from "./game-icons.js";
 
@@ -89,94 +89,6 @@ function openSubtaskEdit(parent, subtask) {
 }
 
 let outsideEditDown = null;
-
-const RATING_OPTIONS = [
-  { label: ICONS.weary + " Harder", value: "harder" },
-  { label: ICONS.okHand + " As expected", value: "ok" },
-  { label: ICONS.smile + " Easier", value: "easier" },
-];
-const RATING_RING_RADIUS = 13;
-const RATING_RING_CIRC = 2 * Math.PI * RATING_RING_RADIUS;
-
-function buildRatingCloseButton(onClose) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "rating-close";
-  btn.setAttribute("aria-label", "Close");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 32 32");
-  svg.classList.add("rating-ring");
-  const bar = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  bar.setAttribute("cx", "16");
-  bar.setAttribute("cy", "16");
-  bar.setAttribute("r", String(RATING_RING_RADIUS));
-  bar.classList.add("rating-ring-bar");
-  bar.style.strokeDasharray = String(RATING_RING_CIRC);
-  svg.append(bar);
-  const x = document.createElement("span");
-  x.className = "rating-close-x";
-  x.textContent = ICONS.times;
-  btn.append(svg, x);
-  btn.addEventListener("click", onClose);
-  return { btn, bar };
-}
-
-function promptDifficultyRating(task) {
-  if (task.repeat === "none") return;
-  if (task.ratedDifficulty != null) return;
-  const timeoutMs = Game.RATE_PROMPT_TIMEOUT;
-  const panel = document.createElement("div");
-  panel.className = "rating-panel";
-  let dismissed = false;
-  let timer = 0;
-  const dismiss = () => {
-    if (dismissed) return;
-    dismissed = true;
-    clearTimeout(timer);
-    panel.remove();
-  };
-  const q = document.createElement("span");
-  q.textContent = `"${task.title}" ${ICONS.emDash} how was it?`;
-  panel.appendChild(q);
-  for (const opt of RATING_OPTIONS) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = opt.label;
-    btn.addEventListener("click", () => {
-      task.ratedDifficulty = opt.value;
-      const origin = Confetti.originOf(btn); // capture before dismiss() removes the panel
-      dismiss();
-      const bonus = Game.awardRatingBonus(task);
-      if (bonus) {
-        Confetti.burstAt(origin, 18, { sizePx: 4, colors: ["#f2a900", "#f7c04a", "#ffe9a8"], vyMin: -70, vyMax: 60, lifetimeMs: 900 });
-        RewardFlight.flyRewards(
-          { x: origin.x + origin.width / 2, y: origin.y },
-          bonus.coins,
-          bonus.gems,
-          AppUI.els.coinBalanceEl,
-          AppUI.els.gemBalanceEl || AppUI.els.coinBalanceEl,
-          { perCoin: true }
-        );
-        const parts = [];
-        if (bonus.coins > 0) parts.push(`+${bonus.coins} ${ICONS.coin}`);
-        if (bonus.gems > 0) parts.push(`+${bonus.gems} ${ICONS.gem}`);
-        if (parts.length === 0) parts.push(`+${bonus.xp} XP`);
-        showToast(`${ICONS.sparkles} Rating bonus (10%): ${parts.join(" ")}`);
-      }
-      Game.saveState();
-      render();
-    });
-    panel.appendChild(btn);
-  }
-  const { btn: closeBtn, bar } = buildRatingCloseButton(dismiss);
-  panel.appendChild(closeBtn);
-  document.body.appendChild(panel);
-  timer = setTimeout(dismiss, timeoutMs);
-  bar.style.transition = `stroke-dashoffset ${timeoutMs}ms linear`;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    bar.style.strokeDashoffset = String(RATING_RING_CIRC);
-  }));
-}
 
 function buildEditSelectors(task, importance, funToggle, diff, rep, scheduleArea, timeLimit, notifyField) {
   const selectors = document.createElement("div");
@@ -474,4 +386,4 @@ function openEditRow(task) {
   render();
 }
 
-export { RATING_OPTIONS, activateEdit, buildEditControlsRow, buildEditScheduleArea, buildEditSelectors, buildTitleInput, clearEditing, editValues, editingSubtaskOf, openEditRow, openSubtaskEdit, outsideEditDown, promptDifficultyRating, refreshEditSchedule, saveEditRow, syncDeadlineSlot, updateEditWheelsEnabled  };
+export { activateEdit, buildEditControlsRow, buildEditScheduleArea, buildEditSelectors, buildTitleInput, clearEditing, editValues, editingSubtaskOf, openEditRow, openSubtaskEdit, outsideEditDown, refreshEditSchedule, saveEditRow, syncDeadlineSlot, updateEditWheelsEnabled  };

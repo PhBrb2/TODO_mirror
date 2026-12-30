@@ -303,6 +303,7 @@ function breakStreak(task, now) {
   if (task.streak >= STREAK_REPAIR_MIN && until > now && !(waiting && waiting.streak > task.streak)) {
     task.brokenStreak = { streak: task.streak, dayKeys: task.streakDayKeys, until };
   }
+  task.bestStreak = Math.max(task.bestStreak, task.streak);
   task.streak = 0;
   task.streakDayKeys = [];
 }

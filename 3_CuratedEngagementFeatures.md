@@ -55,13 +55,17 @@ Curated from 2_EngagemetFeatures.md
 - ~~F16: Tasks give a coin reward when completed. "Too easy" gives no reward, higher difficulty -> higher reward.~~
   - ~~F17: Random multiplier 1x-1.3x~~
   - ~~F18: Streak bonus: after day 3: 1.1x for every additional day until day 12 (1.9x)~~
+  - ~~The reward toast shows the XP of every task as percent of the current level~~
+  - ~~Repeating tasks pay 20% more XP, on its own line in the reward toast~~
   - F19: Random additional gems or item reward on medium and hard.
   - ~~F20: Randomly declare in advance that a task will reward additional gems~~/item
-  - ~~F21: User has option to rate difficulty after completion~~
-    - Only asked for repeating tasks
+  - ~~F21: User has option to rate difficulty after completion~~ (removed in 0.132.0, replaced by the suggestions of F23)
   - ~~F22: Very satisfying animation and sound on completion, confetti, banner, fanfare, reward trickeling into coin/gem inventory. It should be fun but not startling.~~
     - ~~Confetti effect originates at the completed task; more difficult tasks produce more confetti~~ (sound, banner and fanfare still pending)
-- ~~F23: If streak becomes long without the user reporting it as difficult, suggest reducing its difficulty after completion (after a 5-streak, eg. 5 days for daily, 5 weeks for weekly, without a "harder" rating)~~
+- ~~F23: If streak becomes long suggest reducing its difficulty after completion (eg. a 5-streak is 5 days for daily, 5 weeks for weekly)~~
+  - ~~The easier the task, the later: hard at a 5-streak, medium at 10, easy at 20~~
+  - ~~If a task was done often without ever reaching a 3-streak, suggest raising its difficulty. The harder the task, the later: too easy after 10 times, easy after 15, medium after 20~~
+  - ~~The suggestion is a toast with a button that changes the difficulty; each is shown once per difficulty~~
 - ~~F84: Backlog: user can create tasks with very low priority. They are not shown in the normal task list. When the normal task list is close to empty, suggest adding a task from the backlog.~~ (replaced by the importance wheel: low-importance tasks sink to the bottom and only reach Highlight when little else is open)
 - ~~Importance 0-10 per task: sorts the lists, counts double in the Highlight rating and colors the task stripe~~
 - ~~Task list tabs: Highlight (top tasks by rating: bonus, deadline urgency, streak, running time limit, importance, difficulty; ignored tasks penalized), Todo, Fun, one tab per group~~
