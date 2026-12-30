@@ -22,6 +22,8 @@ Tap the companion to pet it, tap the ball to throw it, and tap the ivy in bloom 
 
 Every item except the companion can get another look for coins. The looks and their prices are in `LOOKS` and `LOOK_PRICES` (`docs/game-constants.js`), the panel is `docs/app-looks.js`, and `docs/room-looks.js` repaints the main part of the model. A new item needs an entry in `MAIN_PARTS` there, and in `LOOK_SOFT_ITEMS` if it is soft.
 
+The room is drawn many times a second on a phone, so its models have no more corners than can be seen at the closest zoom: `ellipsoid`, `lathe`, `torus`, `tube` and `roundedBox` in `docs/room-geometry.js` use fewer than asked for if a shape is small. Pass `exact: true` to `ellipsoid` or `torus` if the points are moved afterwards.
+
 Tap an item to select it, tap it again to turn it, drag it to move it. Items that do something when they are tapped turn with a double tap instead. Drag anywhere else to pan, pinch to zoom, double-tap the background to reset the view.
 
 ## Android app (Capacitor)

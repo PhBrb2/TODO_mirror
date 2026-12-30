@@ -1,7 +1,7 @@
 import { BACKUP_REMINDER_MS, BACKUP_TASK_TITLE, BIN_DAYS, BONUS_TASK_RATE, CHEST_ITEM_ID, COIN_REWARD, CUSTOM_REPEAT_DEFAULT_MS, DIFFICULTY_ORDER, DIFFICULTY_SUGGESTION_STREAK, FUN_TASK_COINS, FUN_TASK_COST, FUN_TASK_EFFORT, FUN_TASK_XP, GOAL_REWARD, HIGHLIGHT_COUNT, RATING_BONUS_RATE, REPEAT_VALUES, WEEKLY_GOAL_REWARD } from "./game-constants.js";
 import { normalizeRule } from "./game-rules.js";
 import { addEffort, payOut, removeEffort, rewardRate } from "./game-pace.js";
-import { applyFirstTaskBonus, maybeStartBoost } from "./game-progression.js";
+import { applyFirstTaskBonus, maybeStartBoost, reopenFirstTaskBonus, rolloverCheckpoints } from "./game-progression.js";
 import { achievementProgressFromCompletion, announceAchievements, announceLevelUp, awardSubtask, buildRewardMessage, clawBackMilestone, computeReward, earnChest, grantMilestones, grantXpAndCoins, reachedGoalCount, reachedWeeklyGoalCount, trackAchievement, trackDailyGoal, updateStreak } from "./game-rewards.js";
 import { isIgnored, isoWeekKey, nextDeadlineFor, nextOccurrence, repeatKey } from "./game-schedule.js";
 import { clampWeekdays, normalizeNotifyBefore, itemIsOwned, emitPromptDifficultyRating, emitRender, saveState, emitToast, state } from "./game-state.js";
@@ -538,6 +538,7 @@ function completeTask(task) {
     emitToast(`${ICONS.brick} "${task.title}" is chained ${ICONS.emDash} complete "${chainPredecessor(task).title}" first`);
     return;
   }
+  rolloverCheckpoints(); // so that the task counts for the day it is completed on
   const reward = computeReward(task);
   task.done = true;
   task.startedAt = 0;
@@ -708,13 +709,13 @@ function uncompleteOneTask(task) {
     task.streakDayKeys.pop();
     task.streak = Math.max(0, task.streak - 1);
   }
+  const { completedAt } = task;
   task.completedAt = null;
 
   state.dailyCompleted = Math.max(0, state.dailyCompleted - 1);
   state.weeklyCompleted = Math.max(0, state.weeklyCompleted - 1);
   if (task.reward && task.reward.firstTaskDay > 0) {
-    state.firstTaskStreak = Math.max(0, task.reward.firstTaskDay - 1);
-    state.lastFirstTaskDayKey = null;
+    reopenFirstTaskBonus(task.reward.firstTaskDay, completedAt);
   }
   clawBackReward(task.reward);
   task.reward = null;

@@ -29,9 +29,27 @@ function domeDirections() {
   return list;
 }
 
+// The colour of the sky in each direction, and in w how much of it a floor in the open
+// gets. The same for every pixel, so the shader does not work it out again and again.
+function domeLights(directions) {
+  return directions.map((dir) => {
+    // A little brighter on the side of the sun.
+    const key = Math.max(0, dir.dot(new THREE.Vector3(-0.40, 0.62, 0.67)));
+    const weight = 0.55 + 1.1 * key * key;
+    const tint = new THREE.Vector3(0.82, 0.88, 1.18).lerp(new THREE.Vector3(1.02, 0.96, 1.0), Math.min(1, key * 1.25)).multiplyScalar(weight);
+    return new THREE.Vector4(tint.x, tint.y, tint.z, weight * dir.y);
+  });
+}
+
+// Turns a direction by the golden angle: a matrix, column by column.
+const GOLDEN = Math.PI * 2 * 0.618034;
+const GOLDEN_TURN = [Math.cos(GOLDEN), Math.sin(GOLDEN), -Math.sin(GOLDEN), Math.cos(GOLDEN)].map((v) => v.toFixed(7)).join(", ");
+
 const AMBIENT_PARS = /* glsl */ `
 uniform highp sampler2DShadow uDomeMap;
 uniform vec4 uDomeRows[${DOME_SAMPLES * 3}];
+uniform vec3 uDomeDirections[${DOME_SAMPLES}];
+uniform vec4 uDomeLights[${DOME_SAMPLES}];
 uniform int uDomeStep;
 uniform vec3 uGlow;
 varying vec3 vRoomPosition;
@@ -68,24 +86,21 @@ vec3 roomAmbient(vec3 position, vec3 normal) {
   vec3 origin = position + normal * 0.07;
   vec3 light = vec3(0.0);
   float total = 0.0;
+  // Turned by the golden angle for each direction.
+  float angle = 6.2831853 * noise;
+  vec2 spin = vec2(cos(angle), sin(angle)) * (3.2 / ${(TILE * GRID).toFixed(1)});
   for (int i = 0; i < ${DOME_SAMPLES}; i++) {
+    if (i > 0) spin = mat2(${GOLDEN_TURN}) * spin;
     if (i % uDomeStep != 0) continue;
+    total += uDomeLights[i].w;
+    float facing = dot(normal, uDomeDirections[i]);
+    if (facing <= 0.0) continue;
     vec4 rx = uDomeRows[i * 3];
     vec4 ry = uDomeRows[i * 3 + 1];
     vec4 rz = uDomeRows[i * 3 + 2];
-    vec3 dir = -normalize(rz.xyz);
-    // The sky is a little brighter on the side of the sun.
-    float key = max(0.0, dot(dir, vec3(-0.40, 0.62, 0.67)));
-    float weight = 0.55 + 1.1 * key * key;
-    total += weight * dir.y;
-    float facing = dot(normal, dir);
-    if (facing <= 0.0) continue;
     vec3 uvz = vec3(dot(rx, vec4(origin, 1.0)), dot(ry, vec4(origin, 1.0)), dot(rz, vec4(origin, 1.0)));
-    float angle = 6.2831853 * fract(noise + float(i) * 0.618034);
-    vec2 spread = vec2(cos(angle), sin(angle)) * (3.2 / ${(TILE * GRID).toFixed(1)});
-    float open = 0.5 * (texture(uDomeMap, uvz + vec3(spread, 0.0)) + texture(uDomeMap, uvz - vec3(spread, 0.0)));
-    vec3 tint = mix(vec3(0.82, 0.88, 1.18), vec3(1.02, 0.96, 1.0), clamp(key * 1.25, 0.0, 1.0));
-    light += tint * (facing * weight * open);
+    float open = 0.5 * (texture(uDomeMap, uvz + vec3(spin, 0.0)) + texture(uDomeMap, uvz - vec3(spin, 0.0)));
+    light += uDomeLights[i].rgb * (facing * open);
   }
   light /= total;
   // Light bounced off the warm floor and walls fills what the dome can't reach.
@@ -140,7 +155,8 @@ export function createLighting(renderer, scene) {
   const directions = domeDirections();
   const rows = [];
   for (let i = 0; i < DOME_SAMPLES * 3; i++) rows.push(new THREE.Vector4());
-  const uniforms = { uDomeMap: { value: depth }, uDomeRows: { value: rows }, uWindTime: { value: 0 },
+  const uniforms = { uDomeMap: { value: depth }, uDomeRows: { value: rows },
+    uDomeDirections: { value: directions }, uDomeLights: { value: domeLights(directions) }, uWindTime: { value: 0 },
     uDomeStep: { value: 1 },
     uCompanion: { value: Array.from({ length: COMPANION_SPHERES }, () => new THREE.Vector4(0, -100, 0, 0)) } };
   const occluder = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });

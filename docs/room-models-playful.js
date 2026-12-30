@@ -351,7 +351,7 @@ export const buildBird = ({ back, belly, face = belly, cap = back, owl = false }
 
 // From the shoulder outwards along +x; s: 1 or -1.
 export const buildWing = (color, tip, s) => (b) => {
-  b.add(ellipsoid(0.15, 0.018, 0.085, 18), color, { at: [s * 0.13, 0, -0.01], rough: 0.9, texture: TEXTURE.fur, paint: (x) => (x * s > 0.07 ? tip : null) });
+  b.add(ellipsoid(0.15, 0.018, 0.085, 18, { exact: true }), color, { at: [s * 0.13, 0, -0.01], rough: 0.9, texture: TEXTURE.fur, paint: (x) => (x * s > 0.07 ? tip : null) });
 };
 
 // ---- Ship in a bottle ----------------------------------------------------------------------------

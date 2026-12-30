@@ -206,15 +206,23 @@ function iceAgeNode(ctx) {
   return card;
 }
 
+function isAffordable(item) {
+  return Game.state.coins >= item.costCoins && Game.state.gems >= item.costGems;
+}
+
+function isNotOwned(item) {
+  return !Game.itemIsOwned(item.id);
+}
+
 function canBuyNow(item) {
-  return !Game.itemIsOwned(item.id) && Game.itemIsUnlockable(item)
-    && Game.state.coins >= item.costCoins && Game.state.gems >= item.costGems;
+  return isNotOwned(item) && Game.itemIsUnlockable(item) && isAffordable(item);
 }
 
 const ALL_FILTER = { id: "all", label: "All", test: () => true };
 const SHOP_FILTERS = [
   ALL_FILTER,
-  { id: "affordable", label: `${ICONS.coin} Can buy now`, test: canBuyNow },
+  // Lists everything that is not owned yet, but counts only what can be bought now.
+  { id: "not-owned", label: `${ICONS.coin} Can buy now`, test: isNotOwned, counts: canBuyNow },
   ...Game.SHOP_CATEGORIES.map((c) => ({ id: c.id, label: `${c.emoji} ${c.name}`, test: (item) => item.category === c.id })),
 ];
 
@@ -224,9 +232,9 @@ function renderShopFilters(ctx, items) {
   const left = shopFilters.scrollLeft;
   shopFilters.innerHTML = "";
   for (const filter of SHOP_FILTERS) {
-    if (ctx.shopTab === "owned" && filter.id === "affordable") continue;
-    const count = items.filter(filter.test).length;
-    if (count === 0 && filter.id !== ctx.shopFilter && filter.id !== "affordable") continue;
+    if (ctx.shopTab === "owned" && filter.id === "not-owned") continue;
+    const count = items.filter(filter.counts ?? filter.test).length;
+    if (count === 0 && filter.id !== ctx.shopFilter && filter.id !== "not-owned") continue;
     const chip = document.createElement("button");
     chip.type = "button";
     chip.dataset.filter = filter.id;
@@ -257,18 +265,24 @@ function renderShop(ctx) {
     : Game.SHOP_ITEMS.filter((it) => Game.itemIsOwned(it.id));
   renderShopFilters(ctx, onTab);
   const items = onTab.filter(SHOP_FILTERS.find((f) => f.id === ctx.shopFilter).test);
-  // What is already owned goes last; the rest stays in order of level.
-  if (ctx.shopTab === "shop") {
+  const notOwnedList = ctx.shopFilter === "not-owned";
+  if (notOwnedList) {
+    // What can be bought now goes first; both parts are in order of price.
+    items.sort((a, b) => canBuyNow(b) - canBuyNow(a) || a.costCoins - b.costCoins || a.costGems - b.costGems);
+  } else if (ctx.shopTab === "shop") {
+    // What is already owned goes last; the rest stays in order of level.
     items.sort((a, b) => Game.itemIsOwned(a.id) - Game.itemIsOwned(b.id) || a.minLevel - b.minLevel);
   }
   if (items.length === 0) {
     const empty = document.createElement("p");
     empty.className = "shop-empty";
-    empty.textContent = "Nothing you can buy right now " + ICONS.emDash + " complete tasks to earn coins!";
+    empty.textContent = ICONS.party + " You own everything in the shop!";
     shopContent.appendChild(empty);
   }
   for (const item of items) {
-    shopContent.appendChild(shopItemNode(item, ctx));
+    const card = shopItemNode(item, ctx);
+    if (notOwnedList && !isAffordable(item)) card.classList.add("unaffordable");
+    shopContent.appendChild(card);
   }
   renderBalances();
 }

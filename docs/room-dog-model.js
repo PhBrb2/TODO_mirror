@@ -121,12 +121,12 @@ function buildFace(face) {
       at: [s * EYE.x - hx, EYE.y - hy, spot.z + FACE_LIFT - hz],
       rot: [spot.pitch * 0.6, spot.yaw * 0.75, 0],
       open: buildPart((b) => {
-        b.add(ellipsoid(0.061, 0.072, 0.03, 26), COLOR.ink, {
+        b.add(ellipsoid(0.061, 0.072, 0.03, 26, { exact: true }), COLOR.ink, {
           rough: 0.18,
           paint: (x, y) => mixColor(COLOR.ink, 0x7d4a2a, step(0.0, -0.065, y) * 0.75),
         });
-        b.add(ellipsoid(0.02, 0.023, 0.008, 12), 0xffffff, { at: [0.019, 0.028, 0.026], glow: 0.9, rough: 0.3 });
-        b.add(ellipsoid(0.01, 0.0115, 0.006, 10), 0xffffff, { at: [-0.022, -0.026, 0.0265], glow: 0.7, rough: 0.3 });
+        b.add(ellipsoid(0.02, 0.023, 0.008, 12, { exact: true }), 0xffffff, { at: [0.019, 0.028, 0.026], glow: 0.9, rough: 0.3 });
+        b.add(ellipsoid(0.01, 0.0115, 0.006, 10, { exact: true }), 0xffffff, { at: [-0.022, -0.026, 0.0265], glow: 0.7, rough: 0.3 });
       }),
       closed: arc(-0.028),
       happy: arc(0.036),
@@ -135,7 +135,7 @@ function buildFace(face) {
 
   const still = buildPart((b) => {
     const noseAt = face(0, 0.862);
-    b.add(ellipsoid(0.056, 0.039, 0.038, 18), COLOR.nose, {
+    b.add(ellipsoid(0.056, 0.039, 0.038, 18, { exact: true }), COLOR.nose, {
       at: [0, 0.868 - hy, noseAt.z - hz - 0.004], rough: 0.25,
       paint: (x, y, z) => (y > 0.016 && z > 0 ? 0x5c4140 : null),
     });
@@ -143,18 +143,18 @@ function buildFace(face) {
     for (const s of [-1, 1]) {
       b.add(line([[0, 0.795], [s * 0.025, 0.777], [s * 0.06, 0.772], [s * 0.098, 0.79]], 0.0075), COLOR.ink, { rough: 0.7 });
       const cheek = face(s * 0.22, 0.85);
-      b.add(ellipsoid(0.044, 0.026, 0.01, 14), COLOR.blush, { at: [s * 0.22, 0.85 - hy, cheek.z - hz + FACE_LIFT], rot: [cheek.pitch, cheek.yaw, 0], rough: 1 });
+      b.add(ellipsoid(0.044, 0.026, 0.01, 14, { exact: true }), COLOR.blush, { at: [s * 0.22, 0.85 - hy, cheek.z - hz + FACE_LIFT], rot: [cheek.pitch, cheek.yaw, 0], rough: 1 });
     }
   });
 
   const lip = face(0, 0.765);
   const mouth = buildPart((b) => {
-    b.add(ellipsoid(0.055, 0.05, 0.022, 18), COLOR.mouth, { rough: 0.7 });
-    b.add(ellipsoid(0.036, 0.026, 0.02, 14), COLOR.tongue, { at: [0, -0.02, 0.008], rough: 0.5 });
+    b.add(ellipsoid(0.055, 0.05, 0.022, 18, { exact: true }), COLOR.mouth, { rough: 0.7 });
+    b.add(ellipsoid(0.036, 0.026, 0.02, 14, { exact: true }), COLOR.tongue, { at: [0, -0.02, 0.008], rough: 0.5 });
   });
   // Hangs out of its mouth while it pants.
   const tongue = buildPart((b) => {
-    b.add(ellipsoid(0.036, 0.062, 0.014, 16), COLOR.tongue, {
+    b.add(ellipsoid(0.036, 0.062, 0.014, 16, { exact: true }), COLOR.tongue, {
       at: [0, -0.05, 0.016], rough: 0.4, paint: (x, y) => (Math.abs(x) < 0.006 && y < 0.03 ? 0xe0757c : null),
     });
   });
@@ -166,7 +166,7 @@ function buildFace(face) {
 function buildCollar() {
   return buildPart((b) => {
     b.add(torus(0.213, 0.031, { segments: 40 }), COLOR.collar, { at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], rough: 0.55 });
-    b.add(ellipsoid(0.042, 0.046, 0.013, 18), COLOR.tag, { at: [0, -0.066, 0.235], rot: [0.15, 0, 0], rough: 0.3 });
+    b.add(ellipsoid(0.042, 0.046, 0.013, 18, { exact: true }), COLOR.tag, { at: [0, -0.066, 0.235], rot: [0.15, 0, 0], rough: 0.3 });
   });
 }
 

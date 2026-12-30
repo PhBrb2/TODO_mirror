@@ -1555,7 +1555,9 @@ body:has(#task-list.editing) #add-task-btn { display: none; }
 .treat-bar small { font-size: 0.75rem; font-weight: 700; }
 .treat-bar .unaffordable { opacity: 0.45; }
 
-.shop-item.locked { opacity: 0.55; }
+.shop-item.locked,
+.shop-item.unaffordable { opacity: 0.55; }
+.shop-item.unaffordable { filter: grayscale(1); }
 .shop-item .item-lock { font-size: 0.75rem; color: var(--muted); }
 .shop-item .ice-age-duration {
   width: 100%;

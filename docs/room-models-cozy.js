@@ -78,7 +78,7 @@ function armchair(b) {
 }
 
 function pouf(b) {
-  const g = ellipsoid(1, 1, 1, 60);
+  const g = ellipsoid(1, 1, 1, 60, { exact: true });
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
@@ -228,7 +228,7 @@ function coatRack(b) {
 // in room-animations.js.
 export const TV_SCREEN_AT = [-0.23, 1.385, 0.575];
 export function tvScreen() {
-  const screen = ellipsoid(0.56, 0.44, 0.1, 40);
+  const screen = ellipsoid(0.56, 0.44, 0.1, 40, { exact: true });
   const p = screen.attributes.position;
   const uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
@@ -352,7 +352,7 @@ export const buildWaterPlant = (height) => (b) => {
 
 // Looks towards +x.
 export const buildFish = (color) => (b) => {
-  b.add(ellipsoid(0.2, 0.14, 0.09, 20), color, { glow: 0.25, paint: (x) => (Math.abs(x - 0.03) < 0.035 ? P.white : null) });
+  b.add(ellipsoid(0.2, 0.14, 0.09, 20, { exact: true }), color, { glow: 0.25, paint: (x) => (Math.abs(x - 0.03) < 0.035 ? P.white : null) });
   b.add(slab([[-0.08, 0], [0.08, 0], [-0.04, 0.1]], 0.025, 0.006), color, { at: [0, 0.11, 0], glow: 0.25 });
   for (const s of [-1, 1]) b.add(ellipsoid(0.022, 0.024, 0.014, 8), INK, { at: [0.13, 0.03, s * 0.068], rough: 0.2 });
 };

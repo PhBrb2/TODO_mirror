@@ -75,7 +75,7 @@ function donuts(b) {
     const dough = torus(0.145, 0.088, { segments: 32, sides: 16 });
     b.add(dough, 0xe0a35e, { rot: flat, scale: [1, 1, 0.92], rough: 0.8 });
     // The icing: the upper half, a little larger, with a wavy edge.
-    const top = torus(0.145, 0.094, { segments: 40, sides: 18 });
+    const top = torus(0.145, 0.094, { segments: 40, sides: 18, exact: true });
     const p = top.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const a = Math.atan2(p.getY(i), p.getX(i));
@@ -248,7 +248,7 @@ function wreath(b) {
 
 function pumpkin(b) {
   // Ribs all around, with a carved face that glows.
-  const g = ellipsoid(1, 1, 1, 80);
+  const g = ellipsoid(1, 1, 1, 80, { exact: true });
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];

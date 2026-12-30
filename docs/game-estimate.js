@@ -2,7 +2,7 @@ import { BONUS_TASK_COINS, BONUS_TASK_GEMS, BOOST_MULT, COIN_REWARD, FUN_TASK_CO
 import { rewardRate } from "./game-pace.js";
 import { isBoostActive, nextFirstTaskBonus } from "./game-progression.js";
 import { reachedGoalCount, reachedWeeklyGoalCount, timeBonusEarned } from "./game-rewards.js";
-import { isOverdue, streakBonus } from "./game-schedule.js";
+import { dayKey, isOverdue, streakBonus } from "./game-schedule.js";
 import { state } from "./game-state.js";
 
 const AVERAGE_LUCK = (MULTIPLIER_MIN + MULTIPLIER_MAX) / 2;
@@ -62,8 +62,9 @@ function estimateReward(task) {
   const first = nextFirstTaskBonus();
   if (first) plus("first", "First task today", `Day ${first.streak} in a row`, first.coins);
   // The counts of yesterday are only cleared with the first task or the next check.
-  const today = first ? 0 : state.dailyCompleted;
-  if (reachedGoalCount(today + 1) > (first ? 0 : state.lastDailyMilestone)) {
+  const current = state.dailyKey === dayKey(Date.now());
+  const today = current ? state.dailyCompleted : 0;
+  if (reachedGoalCount(today + 1) > (current ? state.lastDailyMilestone : 0)) {
     plus("daily", "Daily goal", "This task reaches it", GOAL_REWARD);
   }
   if (reachedWeeklyGoalCount(state.weeklyCompleted + 1) > state.lastWeeklyMilestone) {

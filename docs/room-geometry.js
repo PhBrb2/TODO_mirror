@@ -30,9 +30,19 @@ export function seededRandom(seed) {
   };
 }
 
+// Round shapes get no more corners than can be seen: at the closest zoom, 0.002 is
+// about half a pixel, and no edge strays further than that from the true circle.
+const UNSEEN = 0.002;
+
+function cornersFor(radius) {
+  return Math.max(5, Math.ceil(Math.PI / Math.acos(1 - Math.min(0.5, UNSEEN / Math.max(radius, 1e-6)))));
+}
+
 // Box with rounded edges and exact face normals, resting on y = 0.
-export function roundedBox(w, h, d, radius = 0.06, segments = 1) {
+export function roundedBox(w, h, d, radius = 0.06, wanted = 1) {
   const r = Math.min(radius, w / 2, h / 2, d / 2);
+  // An edge is a quarter of a circle, made of two halves with `segments` each.
+  const segments = Math.min(wanted, Math.ceil(cornersFor(r) / 8));
   const inner = [w / 2 - r, h / 2 - r, d / 2 - r];
   const n = (segments + 1) * 2;
   const stops = [];
@@ -86,7 +96,8 @@ function rawGeometry(positions, normals, index) {
 }
 
 // Solid of revolution from [radius, y] points; corners are rounded off.
-export function lathe(points, segments = 24, round = 0.03) {
+export function lathe(points, wanted = 24, round = 0.03) {
+  const segments = Math.min(wanted, cornersFor(Math.max(...points.map(([x]) => x))));
   const pts = [];
   points.forEach(([x, y], i) => {
     const prev = points[i - 1];
@@ -116,8 +127,12 @@ export function cylinder(radius, height, { top = radius, segments = 20, round = 
   return lathe([[0, 0], [radius, 0], [top, height], [0, height]], segments, round);
 }
 
-export function ellipsoid(rx, ry, rz, segments = 20) {
-  const g = new THREE.SphereGeometry(1, segments, Math.max(8, Math.round(segments * 0.7)));
+// exact: with all the points asked for, because it is bent or painted afterwards.
+export function ellipsoid(rx, ry, rz, wanted = 20, { exact = false } = {}) {
+  const corners = exact ? Infinity : cornersFor(Math.max(rx, ry, rz));
+  const segments = Math.min(wanted, corners);
+  const rings = Math.min(Math.max(8, Math.round(wanted * 0.7)), Math.max(4, Math.ceil(corners / 2)));
+  const g = new THREE.SphereGeometry(1, segments, rings);
   g.scale(rx, ry, rz);
   g.computeVertexNormals();
   // SphereGeometry duplicates its seam; restore analytic normals there.
@@ -133,11 +148,13 @@ export function ellipsoid(rx, ry, rz, segments = 20) {
 
 export function tube(points, radius, { segments = 16, sides = 8 } = {}) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  return new THREE.TubeGeometry(curve, segments, radius, sides);
+  return new THREE.TubeGeometry(curve, segments, radius, Math.min(sides, cornersFor(radius)));
 }
 
-export function torus(radius, thickness, { arc = Math.PI * 2, segments = 28, sides = 10 } = {}) {
-  return new THREE.TorusGeometry(radius, thickness, sides, segments, arc);
+export function torus(radius, thickness, { arc = Math.PI * 2, segments = 28, sides = 10, exact = false } = {}) {
+  if (exact) return new THREE.TorusGeometry(radius, thickness, sides, segments, arc);
+  const around = Math.ceil((cornersFor(radius + thickness) * arc) / (Math.PI * 2));
+  return new THREE.TorusGeometry(radius, thickness, Math.min(sides, cornersFor(thickness)), Math.min(segments, around), arc);
 }
 
 // Soft pillow: a box whose edges are pinched and whose middle is puffed up.
@@ -310,7 +327,7 @@ export function smoothSeams(g) {
 // Curved two-sided leaf that grows from the origin along +z and bends down.
 // `along` (0..1) and `across` (-1..1) are kept so the baker can tint the midrib.
 export function leaf(length, width, { bend = 0.5, fold = 0.25, tip = 0.8 } = {}) {
-  const rows = 7;
+  const rows = length > 0.3 ? 7 : 5;
   const cols = 4;
   const positions = [];
   const index = [];
@@ -553,6 +570,27 @@ export class ModelBuilder {
     g.setIndex(this.index);
     return g;
   }
+}
+
+// Leaves the undersides out of the picture, for geometry that only ever turns around
+// the vertical axis: the camera always looks down on the room. They stay in the index
+// after the drawn part, because the pet needs to know the whole shape.
+export function hideUndersides(geometry) {
+  const { index, attributes: { position } } = geometry;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const seen = [];
+  const under = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    a.fromBufferAttribute(position, corners[0]);
+    b.fromBufferAttribute(position, corners[1]).sub(a);
+    c.fromBufferAttribute(position, corners[2]).sub(a);
+    b.cross(c);
+    (b.y < -0.966 * b.length() ? under : seen).push(...corners);
+  }
+  geometry.setIndex([...seen, ...under]);
+  geometry.setDrawRange(0, seen.length);
+  return geometry;
 }
 
 // Wood grain runs along the longest side of a plank; the rest keeps its axes.

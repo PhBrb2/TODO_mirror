@@ -1,5 +1,5 @@
 // The room itself: stone floor, block walls, window, and the small garden around it.
-import { TEXTURE, ModelBuilder, buildingBlock, ellipsoid, leaf, seededRandom } from "./room-geometry.js";
+import { TEXTURE, ModelBuilder, buildingBlock, ellipsoid, hideUndersides, leaf, seededRandom } from "./room-geometry.js";
 import { WALL_HEIGHT, WINDOW, windowCenter } from "./room-layout.js";
 import { PALETTE as P } from "./room-parts.js";
 
@@ -188,7 +188,7 @@ export function shellGeometry(size) {
   const rail = { texture: TEXTURE.wood, rough: 0.65, bottom: 0xd9a272 };
   for (const x of [0.25, 1.05, 1.85]) b.box(0.26, 0.95, 0.26, 0xefc093, { ...rail, at: [x, 0, size - 0.22] });
   b.box(2.05, 0.26, 0.36, 0xf3c79c, { ...rail, at: [1.05, 0.88, size - 0.22], r: 0.07, seg: 2 });
-  return b.build();
+  return hideUndersides(b.build());
 }
 
 export const SHELL_WALL_DEPTH = WALL_DEPTH;

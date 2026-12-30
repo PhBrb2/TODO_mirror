@@ -26,6 +26,7 @@ function defaultState() {
     coins: 0,
     gems: 0,
     dailyCompleted: 0,
+    dailyKey: null, // the day that dailyCompleted counts
     tasks: [],
     groups: [],
     bin: [], // { task, deletedAt }: tasks the user deleted, newest last
@@ -313,6 +314,7 @@ function migrateState(raw) {
     coins: num(raw.coins, 0),
     gems: num(raw.gems, 0),
     dailyCompleted: num(raw.dailyCompleted, 0),
+    dailyKey: str(raw.dailyKey, str(raw.lastFirstTaskDayKey, null)), // not saved before 0.129.2
     tasks,
     groups,
     bin,

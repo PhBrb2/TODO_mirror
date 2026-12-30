@@ -46,7 +46,8 @@ function rolloverCheckpoints() {
   const now = Date.now();
   const today = dayKey(now);
   let changed = false;
-  if (state.lastFirstTaskDayKey !== today && state.dailyCompleted > 0) {
+  if (state.dailyKey !== today) {
+    state.dailyKey = today;
     state.dailyCompleted = 0;
     state.lastDailyMilestone = 0;
     changed = true;
@@ -61,12 +62,16 @@ function rolloverCheckpoints() {
   if (changed) saveState();
 }
 
+function previousDayKey(now) {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  return dayKey(yesterday.getTime());
+}
+
 // What the next task pays on top if it is the first one today, otherwise null.
 function nextFirstTaskBonus(now = Date.now()) {
   if (state.lastFirstTaskDayKey === dayKey(now)) return null;
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const streak = state.lastFirstTaskDayKey === dayKey(yesterday.getTime()) ? state.firstTaskStreak + 1 : 1;
+  const streak = state.lastFirstTaskDayKey === previousDayKey(now) ? state.firstTaskStreak + 1 : 1;
   const tier = firstTaskTier(streak);
   return { streak, coins: Math.round(FIRST_TASK_COINS_MULT[tier] * 10), gemChance: FIRST_TASK_GEM_CHANCE[tier] };
 }
@@ -81,4 +86,13 @@ function applyFirstTaskBonus() {
   return { coins: bonus.coins, gems, streak: bonus.streak };
 }
 
-export { applyFirstTaskBonus, chestReady, firstTaskTier, isBoostActive, levelFromXp, levelStartXp, maybeStartBoost, nextFirstTaskBonus, rolloverCheckpoints, xpForLevel };
+// Unchecking the task that got today's bonus makes the bonus available again, as
+// the same day in a row. The bonus of an earlier day does not come back.
+function reopenFirstTaskBonus(streak, completedAt, now = Date.now()) {
+  const today = dayKey(now);
+  if (state.lastFirstTaskDayKey !== today || dayKey(completedAt) !== today) return;
+  state.firstTaskStreak = Math.max(0, streak - 1);
+  state.lastFirstTaskDayKey = streak > 1 ? previousDayKey(now) : null;
+}
+
+export { applyFirstTaskBonus, chestReady, firstTaskTier, isBoostActive, levelFromXp, levelStartXp, maybeStartBoost, nextFirstTaskBonus, reopenFirstTaskBonus, rolloverCheckpoints, xpForLevel };

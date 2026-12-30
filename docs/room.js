@@ -19,9 +19,11 @@
 //   room-sunbeam.js      sun rays and dust in the window light
 //   room-scene.js        keeps the scene in sync with the game state
 //   room-recovery.js     repairs a page mixed from two versions
+//   room-glide.js        the view follows the finger and glides on
 //   room-interaction.js  selecting, moving and turning items
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createGlide } from "./room-glide.js";
 import { createInteraction } from "./room-interaction.js";
 import { roomSizeForLevel, WALL_HEIGHT } from "./room-layout.js";
 import { createLighting } from "./room-lighting.js";
@@ -46,12 +48,20 @@ const DOME_MAPS_PER_FRAME = 5;
 const MARGIN_PX = 10;
 const CHEST_RING_START_GAP = 5 / 360;
 
+// By default everything is sorted by its material first. All items have their own one,
+// so they would be drawn in the order they were made, and the light worked out for many
+// points that something nearer covers later. Together they still share one shader.
+function nearestFirst(a, b) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+}
+
 function createRoom(container, getSceneDesc) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
   let pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.06;
+  renderer.setOpaqueSort(nearestFirst);
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -111,12 +121,12 @@ function createRoom(container, getSceneDesc) {
   });
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.1;
   controls.enableRotate = false;
   controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
   controls.touches.ONE = THREE.TOUCH.PAN;
   controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+  const glide = createGlide(camera, controls);
+  renderer.domElement.addEventListener("pointerdown", glide.stop);
 
   const viewDirection = new THREE.Vector3().setFromSphericalCoords(1, CAMERA_POLAR, CAMERA_AZIMUTH);
   const center = new THREE.Vector3();
@@ -151,6 +161,7 @@ function createRoom(container, getSceneDesc) {
 
   // Finds the camera distance at which the room fills the free part of the view.
   function fitView(keepUserView) {
+    if (!keepUserView) glide.stop();
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
     const inset = Math.min(topInset(), height * 0.4);
@@ -233,7 +244,10 @@ function createRoom(container, getSceneDesc) {
     const grew = room.apply(getSceneDesc());
     if (!examplePlacements) Game.keepAutoSpots(room.layout, room.size);
     interaction.sync();
-    if (grew) fitView(false);
+    if (!grew) return;
+    fitView(false);
+    // All shadow maps cover another space now, so none of the old ones may stay.
+    lighting.update();
   }
 
   function draw() {
@@ -267,10 +281,11 @@ function createRoom(container, getSceneDesc) {
   }
 
   function renderFrame(now) {
+    if (glide.update(now / 1000)) lastActive = now;
     controls.update();
     clampPan();
-    const moving = room.animate(now / 1000, !covered());
-    lighting.update(moving || interaction.isDragging() ? DOME_MAPS_PER_FRAME : undefined);
+    room.animate(now / 1000, !covered());
+    lighting.update(DOME_MAPS_PER_FRAME);
     draw();
   }
 

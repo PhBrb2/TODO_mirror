@@ -5,6 +5,7 @@ import { LOUNGE_BUILDERS, LOUNGE_LIGHTS } from "./room-models-lounge.js";
 import { TREATS_BUILDERS, TREATS_LIGHTS } from "./room-models-treats.js";
 import {
   blanket, TEXTURE, ModelBuilder, cushion, cylinder, ellipsoid, lathe, leaf, seededRandom, torus, tube,
+  hideUndersides,
 } from "./room-geometry.js";
 import { COZY_BUILDERS, COZY_LIGHTS } from "./room-models-cozy.js";
 import { PLAYFUL_BUILDERS } from "./room-models-playful.js";
@@ -126,7 +127,7 @@ function coffeeTable(b) {
 
 function beanbag(b) {
   const lobes = 8;
-  const g = ellipsoid(1, 1, 1, 64);
+  const g = ellipsoid(1, 1, 1, 64, { exact: true });
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
@@ -206,9 +207,9 @@ function cactusBody(b, r, h) {
     geometry.computeVertexNormals();
     return geometry;
   };
-  b.add(ribs(ellipsoid(r, h / 2, r, 40)), 0x5fae4e, { at: [0, h * 0.46, 0], bottom: P.leafDark, rough: 0.6 });
-  b.add(ribs(ellipsoid(r * 0.5, h * 0.22, r * 0.5, 30)), 0x6dbb58, { at: [r * 1.15, h * 0.52, 0], rot: [0, 0, -0.35], rough: 0.6 });
-  b.add(ribs(ellipsoid(r * 0.42, h * 0.17, r * 0.42, 30)), 0x6dbb58, { at: [-r * 1.05, h * 0.66, 0.02], rot: [0, 0, 0.45], rough: 0.6 });
+  b.add(ribs(ellipsoid(r, h / 2, r, 40, { exact: true })), 0x5fae4e, { at: [0, h * 0.46, 0], bottom: P.leafDark, rough: 0.6 });
+  b.add(ribs(ellipsoid(r * 0.5, h * 0.22, r * 0.5, 30, { exact: true })), 0x6dbb58, { at: [r * 1.15, h * 0.52, 0], rot: [0, 0, -0.35], rough: 0.6 });
+  b.add(ribs(ellipsoid(r * 0.42, h * 0.17, r * 0.42, 30, { exact: true })), 0x6dbb58, { at: [-r * 1.05, h * 0.66, 0.02], rot: [0, 0, 0.45], rough: 0.6 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * TAU;
     b.add(ellipsoid(0.055, 0.03, 0.035, 10), 0xf490a8, { at: [Math.cos(a) * 0.055, h * 0.96, Math.sin(a) * 0.055], rot: [0, -a, 0.5] });
@@ -488,7 +489,7 @@ export function itemGeometry(id) {
   if (!cache.has(id)) {
     const b = new ModelBuilder();
     BUILDERS[id](b);
-    cache.set(id, b.build());
+    cache.set(id, hideUndersides(b.build()));
   }
   return cache.get(id);
 }
