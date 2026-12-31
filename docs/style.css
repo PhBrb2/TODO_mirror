@@ -788,6 +788,18 @@ body.actions-hidden .subtask-add { display: none; }
 
 .task-pin.pinned { color: var(--accent); opacity: 1; }
 
+.task-actions .task-ignore {
+  grid-column: 1 / -1;
+  height: 32px;
+  border: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.task-actions .task-ignore.on { background: var(--accent); color: #fff; }
+
 @keyframes delete-arm-fade {
   from { color: #c0392b; }
   to { color: var(--muted); }

@@ -53,7 +53,7 @@ function highlightRatingBreakdown(task, now = Date.now()) {
   if (subtasksDone > 0 && subtasksDone < task.subtasks.length) {
     addStep("started", "Already started", `${subtasksDone} of ${task.subtasks.length} subtasks done`, 10);
   }
-  if (isIgnored(task, now)) addStep("ignored", "Ignored", "Ignore rule is active", -30);
+  if (isIgnored(task, now)) addStep("ignored", "Ignored", "Ignored until it repeats", -30);
   const importance = task.importance || 0;
   addStep("importance", "Importance", `${importance} × 2`, importance * 2);
   if (task.fun) addStep("fun", "Fun task", "Fixed fun-task adjustment", 1);
@@ -154,6 +154,7 @@ function addTask(title, difficulty, repeat, deadlineInput, importance = 3, fun =
     deadlineRule: null,
     resetRule: null,
     ignoreRule: null,
+    ignoredAt: null, // when the ignore button was tapped
     notifyBeforeMs: null,
     pinned: false,
     streakFreezeKey: null,
@@ -432,6 +433,25 @@ function enableTask(task) {
   emitRender();
 }
 
+// Whether the ignore button makes sense: a manual task never opens again by
+// itself, and one that its ignore rule already ignores needs no button.
+function canIgnore(task) {
+  if (task.done || task.repeat === "none" || task.repeat === "manual") return false;
+  return task.ignoredAt !== null || !isIgnored(task);
+}
+
+// Skips the current round of a repeating task, or takes that back. Pays nothing
+// and does not protect the streak. Returns a function that undoes it.
+function setIgnored(task, ignored) {
+  const before = task.ignoredAt;
+  task.ignoredAt = ignored ? Date.now() : null;
+  saveState();
+  emitRender();
+  return undoOnce(() => {
+    if (!task.done) task.ignoredAt = before;
+  });
+}
+
 // Groups are a first-class collection (state.groups), not tasks; they show up
 // as tabs in the tab row.
 function createGroup(title) {
@@ -555,6 +575,7 @@ function completeTask(task) {
   const reward = computeReward(task);
   task.done = true;
   task.startedAt = 0;
+  task.ignoredAt = null;
   task.completedAt = Date.now();
   if (task.backupReminder) state.backupReminderSnoozedAt = task.completedAt;
   task.timesDone += 1;
@@ -951,6 +972,7 @@ const EDIT_UPDATERS = {
   repeat(task, v) {
     if (!REPEAT_VALUES.includes(v)) return;
     if (v !== task.repeat) {
+      task.ignoredAt = null;
       task.brokenStreak = null;
       task.timesDone = 0;
       task.bestStreak = 0;
@@ -1032,4 +1054,4 @@ function editTask(id, updates) {
   emitRender();
 }
 
-export { EDIT_UPDATERS, addSubtask, addTask, chainHead, createGroup, deleteFromBin, deleteGroup, emptyBin, purgeBin, restoreFromBin, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, renameGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightRatingBreakdown, highlightTasks, sortHighlights, setDayStartHour, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };
+export { EDIT_UPDATERS, addSubtask, addTask, canIgnore, chainHead, createGroup, deleteFromBin, deleteGroup, emptyBin, purgeBin, restoreFromBin, ensureBackupReminder, maybeAutoWeekReview, purgeOldCompletedTasks, removeTaskFromGroup, renameGroup, setAutoRemoveCompletedDays, chainIn, chainPredecessor, chainPredecessorIn, chainSatisfiedIn, chainSatisfiesDependency, chainSubtask, chainTask, chainWouldCycleIn, clawBackReward, completeFunTask, completeTask, deleteSubtask, deleteTask, deriveDifficulty, moveTaskIntoGroup, editSubtask, editTask, enableTask, highlightRating, highlightRatingBreakdown, highlightTasks, sortHighlights, setDayStartHour, setIgnored, setRoomEnabled, setUiSheetHeightVh, startTask, subtaskChainSatisfies, subtaskPredecessor, subtasksLockedByChain, toggleSubtask, unchainIn, unchainSubtask, unchainTask, uncompleteFunTask, uncompleteTask, weekCompletions };

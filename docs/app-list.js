@@ -391,10 +391,27 @@ function taskActionsNode(task) {
   info.setAttribute("aria-label", `Show reward and Highlight score of ${task.title}`);
   info.addEventListener("click", () => openTaskInfo(task, info));
 
+  let ignore = null;
+  if (Game.canIgnore(task)) {
+    const ignored = task.ignoredAt !== null;
+    ignore = document.createElement("button");
+    ignore.type = "button";
+    ignore.className = "task-ignore" + (ignored ? " on" : "");
+    ignore.textContent = ICONS.noEntry + (ignored ? " Ignored" : " Ignore");
+    ignore.title = ignored ? "Stop ignoring this task" : "Ignore this task until it repeats";
+    ignore.setAttribute("aria-label", `Ignore ${task.title} until it repeats`);
+    ignore.setAttribute("aria-pressed", String(ignored));
+    ignore.addEventListener("click", () => {
+      const undo = Game.setIgnored(task, !ignored);
+      if (!ignored) showUndo(`Ignored "${task.title}"`, undo);
+    });
+  }
+
   const actions = document.createElement("div");
   const editingThis = E.taskId === task.id || editingSubtaskOf(task);
   actions.className = "task-actions" + (editingThis ? " hidden" : "");
   actions.append(info, edit, pin, del);
+  if (ignore) actions.appendChild(ignore);
 
   // The Start button lives outside .task-actions so it stays visible even
   // when the action buttons are hidden (body.actions-hidden / edit mode).

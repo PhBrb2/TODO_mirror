@@ -178,6 +178,7 @@ var GameBundle = (function () {
         buyLook: function () { return buyLook; },
         buyStreakFreeze: function () { return buyStreakFreeze; },
         buyTreat: function () { return buyTreat; },
+        canIgnore: function () { return canIgnore; },
         chainHead: function () { return chainHead; },
         chainIn: function () { return chainIn; },
         chainPredecessor: function () { return chainPredecessor; },
@@ -306,6 +307,7 @@ var GameBundle = (function () {
         setAutoRemoveCompletedDays: function () { return setAutoRemoveCompletedDays; },
         setCompanion: function () { return setCompanion; },
         setDayStartHour: function () { return setDayStartHour; },
+        setIgnored: function () { return setIgnored; },
         setRoomEnabled: function () { return setRoomEnabled; },
         setUiSheetHeightVh: function () { return setUiSheetHeightVh; },
         shopItemById: function () { return shopItemById; },
@@ -568,7 +570,7 @@ var GameBundle = (function () {
         x: "\u2715"
     };
     // docs/game-constants.js
-    var VERSION = "0.133.2";
+    var VERSION = "0.134.0";
     var STORAGE_KEY = "todo-mwe-state";
     var IMPORTANCE_COLORS = [
         "#b5b3c3",
@@ -1419,6 +1421,8 @@ var GameBundle = (function () {
         deadlineRule: function (raw) { return normalizeRule(raw.deadlineRule, { allowOffset: true }); },
         resetRule: function (raw) { return normalizeRule(raw.resetRule, { allowOffset: true }); },
         ignoreRule: function (raw) { return normalizeRule(raw.ignoreRule, { allowOffset: false }); },
+        // when the ignore button was tapped; null = not ignored by hand
+        ignoredAt: function (raw) { return typeof raw.ignoredAt === "number" ? raw.ignoredAt : null; },
         // lead time of the deadline notification; null = no notification
         notifyBeforeMs: function (raw) { return normalizeNotifyBefore(raw.notifyBeforeMs); },
         repeatTime: function (raw) { return num(raw.repeatTime, NaN); },
@@ -1954,6 +1958,11 @@ var GameBundle = (function () {
     function ignoreWindow(task, now) {
         var e_13, _a;
         if (now === void 0) { now = Date.now(); }
+        if (task.ignoredAt !== null && now >= task.ignoredAt) {
+            var end = resetAfter(task, task.ignoredAt);
+            if (now < end)
+                return { start: task.ignoredAt, end: end };
+        }
         var rule = task.ignoreRule;
         if (!rule || rule.kind !== "fixed" || !rule.slots.length)
             return null;
@@ -2108,11 +2117,12 @@ var GameBundle = (function () {
                 var task = _d.value;
                 if (task.repeat === "none" || task.repeat === "manual")
                     continue;
-                if (task.done && task.completedAt !== null) {
-                    var resetAt = task.resetRule ? nextRuleOccurrence(task.resetRule, task.completedAt) : nextOccurrence(task, task.completedAt);
-                    if (resetAt !== null && resetAt <= now) {
+                var closedAt = task.done ? task.completedAt : task.ignoredAt;
+                if (closedAt !== null) {
+                    if (resetAfter(task, closedAt) <= now) {
                         task.done = false;
                         task.completedAt = null;
+                        task.ignoredAt = null;
                         try {
                             for (var _e = (e_15 = void 0, __values(task.subtasks)), _f = _e.next(); !_f.done; _f = _e.next()) {
                                 var st = _f.value;
@@ -2802,6 +2812,7 @@ var GameBundle = (function () {
         EDIT_UPDATERS: function () { return EDIT_UPDATERS; },
         addSubtask: function () { return addSubtask; },
         addTask: function () { return addTask; },
+        canIgnore: function () { return canIgnore; },
         chainHead: function () { return chainHead; },
         chainIn: function () { return chainIn; },
         chainPredecessor: function () { return chainPredecessor; },
@@ -2837,6 +2848,7 @@ var GameBundle = (function () {
         restoreFromBin: function () { return restoreFromBin; },
         setAutoRemoveCompletedDays: function () { return setAutoRemoveCompletedDays; },
         setDayStartHour: function () { return setDayStartHour; },
+        setIgnored: function () { return setIgnored; },
         setRoomEnabled: function () { return setRoomEnabled; },
         setUiSheetHeightVh: function () { return setUiSheetHeightVh; },
         sortHighlights: function () { return sortHighlights; },
@@ -2905,7 +2917,7 @@ var GameBundle = (function () {
             addStep("started", "Already started", "".concat(subtasksDone, " of ").concat(task.subtasks.length, " subtasks done"), 10);
         }
         if (isIgnored(task, now))
-            addStep("ignored", "Ignored", "Ignore rule is active", -30);
+            addStep("ignored", "Ignored", "Ignored until it repeats", -30);
         var importance = task.importance || 0;
         addStep("importance", "Importance", "".concat(importance, " \u00D7 2"), importance * 2);
         if (task.fun)
@@ -3039,6 +3051,8 @@ var GameBundle = (function () {
             deadlineRule: null,
             resetRule: null,
             ignoreRule: null,
+            ignoredAt: null,
+            // when the ignore button was tapped
             notifyBeforeMs: null,
             pinned: false,
             streakFreezeKey: null,
@@ -3387,6 +3401,21 @@ var GameBundle = (function () {
         saveState();
         emitRender();
     }
+    function canIgnore(task) {
+        if (task.done || task.repeat === "none" || task.repeat === "manual")
+            return false;
+        return task.ignoredAt !== null || !isIgnored(task);
+    }
+    function setIgnored(task, ignored) {
+        var before = task.ignoredAt;
+        task.ignoredAt = ignored ? Date.now() : null;
+        saveState();
+        emitRender();
+        return undoOnce(function () {
+            if (!task.done)
+                task.ignoredAt = before;
+        });
+    }
     function createGroup(title) {
         var group = { id: state.nextId++, title: title || "New group", createdAt: Date.now() };
         state.groups.push(group);
@@ -3539,6 +3568,7 @@ var GameBundle = (function () {
         var reward = computeReward(task);
         task.done = true;
         task.startedAt = 0;
+        task.ignoredAt = null;
         task.completedAt = Date.now();
         if (task.backupReminder)
             state.backupReminderSnoozedAt = task.completedAt;
@@ -3968,6 +3998,7 @@ var GameBundle = (function () {
             if (!REPEAT_VALUES.includes(v))
                 return;
             if (v !== task.repeat) {
+                task.ignoredAt = null;
                 task.brokenStreak = null;
                 task.timesDone = 0;
                 task.bestStreak = 0;
@@ -4309,8 +4340,9 @@ var GameBundle = (function () {
             from = resetAt;
             deadline = Number.isFinite(next) ? next : null;
         };
-        if (task.done) {
-            var resetAt = repeats && task.completedAt !== null ? nextResetAt(task, task.completedAt) : null;
+        var closedAt = task.done ? task.completedAt : task.ignoredAt;
+        if (task.done || closedAt !== null) {
+            var resetAt = repeats && closedAt !== null ? nextResetAt(task, closedAt) : null;
             if (resetAt === null)
                 return;
             roll(resetAt, 0);
@@ -4389,7 +4421,7 @@ var GameBundle = (function () {
     var ASSISTANT_REPEATS = ["none", "daily", "weekly", "monthly"];
     var COMPLETED_MAX = 50;
     var UNDO_MAX = 10;
-    var EDITED_FIELDS = ["title", "importance", "difficulty", "repeat", "deadline", "deadlineEnabled", "deadlineRule", "resetRule", "ignoreRule", "repeatTime", "repeatWeekdays", "repeatMonthlyWeekday", "groupId", "streak", "streakDayKeys", "streakFreezeKey", "brokenStreak", "timesDone", "bestStreak", "difficultySuggested"];
+    var EDITED_FIELDS = ["title", "importance", "difficulty", "repeat", "deadline", "deadlineEnabled", "deadlineRule", "resetRule", "ignoreRule", "ignoredAt", "repeatTime", "repeatWeekdays", "repeatMonthlyWeekday", "groupId", "streak", "streakDayKeys", "streakFreezeKey", "brokenStreak", "timesDone", "bestStreak", "difficultySuggested"];
     function fail(error, message) {
         return { error: error, message: message };
     }

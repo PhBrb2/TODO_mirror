@@ -149,6 +149,8 @@ const TASK_FIELD_MIGRATORS = {
   deadlineRule: (raw) => normalizeRule(raw.deadlineRule, { allowOffset: true }),
   resetRule: (raw) => normalizeRule(raw.resetRule, { allowOffset: true }),
   ignoreRule: (raw) => normalizeRule(raw.ignoreRule, { allowOffset: false }),
+  // when the ignore button was tapped; null = not ignored by hand
+  ignoredAt: (raw) => (typeof raw.ignoredAt === "number" ? raw.ignoredAt : null),
   // lead time of the deadline notification; null = no notification
   notifyBeforeMs: (raw) => normalizeNotifyBefore(raw.notifyBeforeMs),
   repeatTime: (raw) => num(raw.repeatTime, NaN),

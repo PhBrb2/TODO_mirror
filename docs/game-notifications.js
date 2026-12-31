@@ -36,8 +36,9 @@ function walkDeadlines(task, now, visit) {
     from = resetAt;
     deadline = Number.isFinite(next) ? next : null;
   };
-  if (task.done) {
-    const resetAt = repeats && task.completedAt !== null ? nextResetAt(task, task.completedAt) : null;
+  const closedAt = task.done ? task.completedAt : task.ignoredAt;
+  if (task.done || closedAt !== null) {
+    const resetAt = repeats && closedAt !== null ? nextResetAt(task, closedAt) : null;
     if (resetAt === null) return;
     roll(resetAt, 0);
   }

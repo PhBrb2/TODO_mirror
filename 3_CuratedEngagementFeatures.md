@@ -44,7 +44,7 @@ Curated from 2_EngagemetFeatures.md
 - ~~F13: Option for repeating task: user can select when a task returns~~
   - ~~Daily, weekly, monthly, custom interval (days/hours/minutes)~~
   - ~~Manual: stays completed until the user re-enables it, without claw back~~
-  - ~~Weekly/monthly: separate rules for deadline and reset (fixed day + time, or time after completion); weekly also has an ignore rule (from a fixed day + time until the next reset)~~
+  - ~~Weekly/monthly: separate rules for deadline and reset (fixed day + time, or time after completion); weekly also has an ignore rule (from a fixed day + time until the next reset)~~ ~~Ignore button on repeating tasks in edit mode: skips the task until it repeats, without protecting its streak~~
   - Completed repeating tasks become available again after their interval elapses
   - ~~F14: Repetitive tasks display a streak, how many times in a row the task was completed before deadline or repetition~~
   - ~~F91: Ice age shop item (gems): protects all streaks for a selectable duration starting at purchase; remaining time is shown in the shop; cannot be bought while one is active~~

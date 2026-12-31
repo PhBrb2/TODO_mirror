@@ -17,7 +17,7 @@ const ASSISTANT_REPEATS = ["none", "daily", "weekly", "monthly"];
 const COMPLETED_MAX = 50;
 const UNDO_MAX = 10;
 // Everything updateTask can change, directly or as a consequence.
-const EDITED_FIELDS = ["title", "importance", "difficulty", "repeat", "deadline", "deadlineEnabled", "deadlineRule", "resetRule", "ignoreRule", "repeatTime", "repeatWeekdays", "repeatMonthlyWeekday", "groupId", "streak", "streakDayKeys", "streakFreezeKey", "brokenStreak", "timesDone", "bestStreak", "difficultySuggested"];
+const EDITED_FIELDS = ["title", "importance", "difficulty", "repeat", "deadline", "deadlineEnabled", "deadlineRule", "resetRule", "ignoreRule", "ignoredAt", "repeatTime", "repeatWeekdays", "repeatMonthlyWeekday", "groupId", "streak", "streakDayKeys", "streakFreezeKey", "brokenStreak", "timesDone", "bestStreak", "difficultySuggested"];
 
 function fail(error, message) {
   return { error, message };

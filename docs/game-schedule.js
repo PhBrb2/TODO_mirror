@@ -167,9 +167,14 @@ function nextDeadlineFor(task, fromMs = Date.now()) {
   return nextOccurrence(task, fromMs);
 }
 
-// A task is ignored from its ignore-rule slot until the next reset
-// (a reset also ends the ignore). With no upcoming reset, the ignore sticks.
+// A task is ignored from its ignore-rule slot, or from the tap on its ignore
+// button (ignoredAt), until the next reset (a reset also ends the ignore).
+// With no upcoming reset, the ignore sticks.
 function ignoreWindow(task, now = Date.now()) {
+  if (task.ignoredAt !== null && now >= task.ignoredAt) {
+    const end = resetAfter(task, task.ignoredAt);
+    if (now < end) return { start: task.ignoredAt, end };
+  }
   const rule = task.ignoreRule;
   if (!rule || rule.kind !== "fixed" || !rule.slots.length) return null;
   let start = null;
@@ -220,7 +225,7 @@ function nthWeekdayOfMonth(year, month, weekday, first) {
   return new Date(year, month, 1 + offset);
 }
 
-// When a task that was completed at ts opens again.
+// When a task that was completed or ignored at ts opens again.
 function resetAfter(task, ts) {
   const at = task.resetRule ? nextRuleOccurrence(task.resetRule, ts) : nextOccurrence(task, ts);
   return at === null ? Infinity : at;
@@ -313,13 +318,13 @@ function checkRecurringTasks() {
   let changed = false;
   for (const task of state.tasks) {
     if (task.repeat === "none" || task.repeat === "manual") continue;
-    if (task.done && task.completedAt !== null) {
-      const resetAt = task.resetRule
-        ? nextRuleOccurrence(task.resetRule, task.completedAt)
-        : nextOccurrence(task, task.completedAt);
-      if (resetAt !== null && resetAt <= now) {
+    // The ignore button skips a round: it ends like that of a completed task.
+    const closedAt = task.done ? task.completedAt : task.ignoredAt;
+    if (closedAt !== null) {
+      if (resetAfter(task, closedAt) <= now) {
         task.done = false;
         task.completedAt = null;
+        task.ignoredAt = null;
         for (const st of task.subtasks) {
           st.done = false;
           st.reward = null;
